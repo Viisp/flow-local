@@ -42,3 +42,7 @@ flowlocal/ui/           fenêtre, pastille, composants, thème
 assets/                 logo et icône (build_icon.py les génère)
 tests/                  captures d'écran et test de bout en bout
 ```
+
+## Raccourcis
+
+`tools\make_shortcuts.ps1` crée les raccourcis du bureau et du menu Démarrer avec l'identité de l'app, pour que le bouton épinglé et la fenêtre en cours ne forment qu'une seule icône dans la barre des tâches.
