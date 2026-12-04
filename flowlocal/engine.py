@@ -26,18 +26,22 @@ def clean_text(text):
 
 # Commandes vocales : « virgule », « à la ligne »... Les plus longues d'abord (« point virgule » avant « virgule »).
 # « point » seul n'en fait pas partie : on le dit aussi dans « point de vue » ou « à ce point ».
+# Troisième valeur : la ponctuation que Whisper ajoute autour de la commande est retirée
+# des deux côtés ("both"), seulement après une ouverture ("after") ou avant une fermeture ("before").
 VOICE_COMMANDS = [
-    (r"point\s+d['’]\s*interrogation", "?"),
-    (r"point\s+d['’]\s*exclamation", "!"),
-    (r"point[\s-]+virgule", ";"),
-    (r"deux[\s-]+points", ":"),
-    (r"point\s+final", "."),
-    (r"virgule", ","),
-    (r"(?:à|a)\s+la\s+ligne", "\n"),
-    (r"nouvelle\s+ligne", "\n"),
-    (r"nouveau\s+paragraphe", "\n\n"),
-    (r"ouvr(?:e|ez|ir)\s+(?:la\s+|une\s+)?parenth[èe]se", "("),
-    (r"ferm(?:e|ez|er)\s+(?:la\s+)?parenth[èe]se", ")"),
+    (r"point\s+d['’]\s*interrogation", "?", "both"),
+    (r"point\s+d['’]\s*exclamation", "!", "both"),
+    (r"point[\s-]+virgule", ";", "both"),
+    (r"deux[\s-]+points", ":", "both"),
+    (r"point\s+final", ".", "both"),
+    (r"virgule", ",", "both"),
+    (r"(?:à|a)\s+la\s+ligne", "\n", "both"),
+    (r"nouvelle\s+ligne", "\n", "both"),
+    (r"nouveau\s+paragraphe", "\n\n", "both"),
+    (r"ouvr(?:e|ez|ir)\s+(?:la\s+|une\s+)?parenth[èe]se", "(", "after"),
+    (r"ferm(?:e|ez|er)\s+(?:la\s+)?parenth[èe]se", ")", "before"),
+    (r"ouvr(?:e|ez|ir)\s+(?:les\s+|des\s+)?guillemets", "«", "after"),
+    (r"ferm(?:e|ez|er)\s+(?:les\s+|des\s+)?guillemets", "»", "before"),
 ]
 _S, _E = "", ""  # balises provisoires autour d'un signe inséré
 _PUNCT = r"[\s,.;:!?]*"      # ponctuation que Whisper a pu ajouter autour de la commande
@@ -46,8 +50,10 @@ _PUNCT = r"[\s,.;:!?]*"      # ponctuation que Whisper a pu ajouter autour de la
 def apply_voice_commands(text):
     """Remplace les commandes dictées par le signe correspondant, avec les espaces du français
     (rien avant , et . ; une espace avant ? ! : ;) et une majuscule après . ? ! et les retours à la ligne."""
-    for words, sign in VOICE_COMMANDS:
-        pattern = re.compile(_PUNCT + r"(?<!\w)(?:" + words + r")(?!\w)" + _PUNCT, re.IGNORECASE)
+    for words, sign, absorb in VOICE_COMMANDS:
+        lead = _PUNCT if absorb in ("both", "before") else r"\s*"
+        trail = _PUNCT if absorb in ("both", "after") else r"\s*"
+        pattern = re.compile(lead + r"(?<!\w)(?:" + words + r")(?!\w)" + trail, re.IGNORECASE)
         text = pattern.sub(lambda m, s=sign: _S + s + _E, text)
     if _S not in text:
         return text
@@ -58,6 +64,9 @@ def apply_voice_commands(text):
     text = re.sub(r"\s*" + _S + r"([?!:;])" + _E + r"\s*", r" \1 ", text)
     text = re.sub(r"\s*" + _S + r"\(" + _E + r"\s*", " (", text)
     text = re.sub(r"\s*" + _S + r"\)" + _E + r"\s*", ") ", text)
+    text = re.sub(r"\s*" + _S + r"«" + _E + r"\s*", " « ", text)
+    text = re.sub(r"\s*" + _S + r"»" + _E + r"\s*", " » ", text)
+    text = re.sub(r"([»)])\s+([,.])", r"\1\2", text)  # « fou », et non « fou » ,
     text = re.sub(r"[ \t]*" + _S + r"(\n+)" + _E + r"\s*", r"\1", text)
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r" *\n *", "\n", text)
