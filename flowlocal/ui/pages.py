@@ -396,6 +396,11 @@ class ModelPage(QWidget):
         self.fillers.toggled.connect(lambda v: cfg.set("clean_fillers", v))
         card.add_row(Row("Retirer les hésitations", "Supprime les « euh » et les « hum » du texte inséré", self.fillers))
 
+        self.voice = Toggle(cfg["voice_commands"])
+        self.voice.toggled.connect(lambda v: cfg.set("voice_commands", v))
+        card.add_row(Row("Commandes vocales", "Dire « virgule », « point d'interrogation », « deux points », « à la ligne », "
+                         "« nouveau paragraphe » ou « ouvre la parenthèse » écrit le signe correspondant", self.voice))
+
         self.vocab = QPlainTextEdit(cfg["vocabulary"])
         self.vocab.setPlaceholderText("Prénoms, marques, termes métier, séparés par des virgules")
         self.vocab.setFixedHeight(84)

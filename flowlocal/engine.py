@@ -20,8 +20,48 @@ FILLERS = re.compile(r"\b(euh+|hum+|heu+|um+|uh+|erm+)\b[,.]?\s*", re.IGNORECASE
 
 def clean_text(text):
     text = FILLERS.sub("", text)
-    text = re.sub(r"\s{2,}", " ", text).strip()
+    text = re.sub(r"[ \t]{2,}", " ", text).strip()
     return text[:1].upper() + text[1:] if text else text
+
+
+# Commandes vocales : « virgule », « à la ligne »... Les plus longues d'abord (« point virgule » avant « virgule »).
+# « point » seul n'en fait pas partie : on le dit aussi dans « point de vue » ou « à ce point ».
+VOICE_COMMANDS = [
+    (r"point\s+d['’]\s*interrogation", "?"),
+    (r"point\s+d['’]\s*exclamation", "!"),
+    (r"point[\s-]+virgule", ";"),
+    (r"deux[\s-]+points", ":"),
+    (r"point\s+final", "."),
+    (r"virgule", ","),
+    (r"(?:à|a)\s+la\s+ligne", "\n"),
+    (r"nouvelle\s+ligne", "\n"),
+    (r"nouveau\s+paragraphe", "\n\n"),
+    (r"ouvr(?:e|ez|ir)\s+(?:la\s+|une\s+)?parenth[èe]se", "("),
+    (r"ferm(?:e|ez|er)\s+(?:la\s+)?parenth[èe]se", ")"),
+]
+_S, _E = "", ""  # balises provisoires autour d'un signe inséré
+_PUNCT = r"[\s,.;:!?]*"      # ponctuation que Whisper a pu ajouter autour de la commande
+
+
+def apply_voice_commands(text):
+    """Remplace les commandes dictées par le signe correspondant, avec les espaces du français
+    (rien avant , et . ; une espace avant ? ! : ;) et une majuscule après . ? ! et les retours à la ligne."""
+    for words, sign in VOICE_COMMANDS:
+        pattern = re.compile(_PUNCT + r"(?<!\w)(?:" + words + r")(?!\w)" + _PUNCT, re.IGNORECASE)
+        text = pattern.sub(lambda m, s=sign: _S + s + _E, text)
+    if _S not in text:
+        return text
+    text = re.sub(_S + r"([.?!]|\n+)" + _E + r"\s*([^\W\d_])",
+                  lambda m: _S + m.group(1) + _E + m.group(2).upper(), text)
+    text = re.sub(r"\s*" + _S + r",?" + _E + r"\s*", ", ", text)
+    text = re.sub(r"\s*" + _S + r"\." + _E + r"\s*", ". ", text)
+    text = re.sub(r"\s*" + _S + r"([?!:;])" + _E + r"\s*", r" \1 ", text)
+    text = re.sub(r"\s*" + _S + r"\(" + _E + r"\s*", " (", text)
+    text = re.sub(r"\s*" + _S + r"\)" + _E + r"\s*", ") ", text)
+    text = re.sub(r"[ \t]*" + _S + r"(\n+)" + _E + r"\s*", r"\1", text)
+    text = re.sub(r"[ \t]{2,}", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    return text.strip()
 
 
 def apply_corrections(text, pairs):
@@ -159,6 +199,8 @@ class Engine(QObject):
                 samples, language=lang, beam_size=5, vad_filter=True, condition_on_previous_text=False,
                 initial_prompt=prompt or None)
             text = " ".join(s.text.strip() for s in segments).strip()
+            if self.cfg["voice_commands"]:
+                text = apply_voice_commands(text)
             if self.cfg["clean_fillers"]:
                 text = clean_text(text)
             text = apply_corrections(text, self.cfg["corrections"])

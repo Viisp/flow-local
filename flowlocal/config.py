@@ -16,6 +16,7 @@ DEFAULTS = {
     "model": "large-v3-turbo",
     "language": "fr+en",         # fr+en = français avec anglicismes (choix auto fr/en), ou fr, en, ..., auto
     "clean_fillers": True,
+    "voice_commands": True,      # « virgule », « à la ligne »... deviennent de la ponctuation
     "beeps": True,
     "vocabulary": "",            # noms propres, termes métier (aide le modèle)
     "corrections": [],           # paires [mal écrit, bien écrit] appliquées après la transcription
