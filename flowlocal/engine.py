@@ -13,7 +13,10 @@ from . import audio
 SPEECH_LEVEL = 0.38       # niveau (0..1, échelle -60..0 dB) au-dessus duquel on considère que tu parles
 NO_SPEECH_SECONDS = 8.0   # rien dit du tout : on referme
 MAX_SECONDS = 180.0
-BILINGUAL_PRIMER = "Salut, on push le commit puis on ouvre une pull request sur GitHub. Okay, let's go."
+# Phrase d'amorce SANS virgule : Whisper imite le style du texte qu'on lui donne, et une amorce
+# pleine de virgules lui en fait mettre une à chaque pause de réflexion (mesuré : 4 contre 0).
+BILINGUAL_PRIMER = "Salut on push le commit puis on ouvre une pull request sur GitHub. Okay let's go."
+VOCAB_WORDS = 40  # Whisper ne retient que la fin de l'amorce
 
 FILLERS = re.compile(r"\b(euh+|hum+|heu+|um+|uh+|erm+)\b[,.]?\s*", re.IGNORECASE)
 
@@ -199,7 +202,7 @@ class Engine(QObject):
             self.started_at = time.time()
             self.recording = True
         if self.cfg["beeps"]:
-            audio.play_cue("start", self.cfg["output_device"])
+            audio.play_cue("start", self.cfg["output_device"], self.cfg["cue_volume"])
         self.state.emit("recording", "Écoute")
         threading.Thread(target=self._watch_silence, daemon=True).start()
 
@@ -229,7 +232,7 @@ class Engine(QObject):
             self.recording = False
             samples = self.mic.stop()
         if self.cfg["beeps"]:
-            audio.play_cue("stop", self.cfg["output_device"])
+            audio.play_cue("stop", self.cfg["output_device"], self.cfg["cue_volume"])
         if samples.size < audio.SAMPLE_RATE * 0.4:
             self.state.emit("ready", "Trop court, ignoré")
             return
@@ -248,17 +251,11 @@ class Engine(QObject):
         t0 = time.time()
         try:
             setting = self.cfg["language"]
-            vocab = self.cfg["vocabulary"].strip().replace("\n", ", ")
-            if setting == "fr+en":
-                lang = self._pick_language(samples)
-                # une phrase d'amorce mêlant les deux langues : le modèle garde les termes anglais en anglais
-                prompt = f"{BILINGUAL_PRIMER} {vocab}".strip() if lang == "fr" else vocab
-            else:
-                lang = None if setting == "auto" else setting
-                prompt = vocab
+            lang = self._pick_language(samples) if setting == "fr+en" else (None if setting == "auto" else setting)
+            prompt = self._build_prompt(setting == "fr+en" and lang == "fr")
             segments, _ = self.model.transcribe(
                 samples, language=lang, beam_size=5, vad_filter=True, condition_on_previous_text=False,
-                initial_prompt=prompt or None)
+                initial_prompt=prompt)
             text = " ".join(s.text.strip() for s in segments).strip()
             if self.cfg["voice_commands"]:
                 text = apply_voice_commands(text)
@@ -276,6 +273,13 @@ class Engine(QObject):
             self.state.emit("error", f"Erreur de transcription : {e}")
         finally:
             self.busy = False
+
+    def _build_prompt(self, with_primer):
+        """Texte d'amorce de Whisper : phrase mêlant français et anglais (garde les termes anglais en
+        anglais) + vocabulaire de l'utilisateur, séparé par des espaces et non par des virgules."""
+        words = [w.strip() for w in re.split(r"[,;\n]", self.cfg["vocabulary"]) if w.strip()]
+        vocab = " ".join(words[-VOCAB_WORDS:])
+        return (f"{BILINGUAL_PRIMER} {vocab}" if with_primer else vocab).strip() or None
 
     def _pick_language(self, samples):
         """Français ou anglais, avec un biais vers le français : une phrase française contenant

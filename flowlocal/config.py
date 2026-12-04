@@ -21,6 +21,7 @@ DEFAULTS = {
     "clean_fillers": True,
     "voice_commands": True,      # « virgule », « à la ligne »... deviennent de la ponctuation
     "beeps": True,
+    "cue_volume": 0.4,           # volume des sons de début et de fin (0 à 1)
     "vocabulary": "",            # noms propres, termes métier (aide le modèle)
     "corrections": [],           # paires [mal écrit, bien écrit] appliquées après la transcription
     "autostart": False,

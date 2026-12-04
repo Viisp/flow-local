@@ -289,6 +289,39 @@ class SecondsSlider(QWidget):
         self.changed.emit(v / 10)
 
 
+class PercentSlider(QWidget):
+    """Curseur de 0 à 100 % avec sa valeur à droite. `released` part quand on lâche le curseur."""
+    changed = Signal(float)
+    released = Signal()
+
+    def __init__(self, value):
+        super().__init__()
+        from PySide6.QtWidgets import QSlider
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, 100)
+        self.slider.setSingleStep(5)
+        self.slider.setPageStep(10)
+        self.slider.setValue(int(round(value * 100)))
+        self.slider.setFixedWidth(220)
+        self.slider.setCursor(Qt.PointingHandCursor)
+        self.value_label = label("", "mono")
+        self.value_label.setFixedWidth(48)
+        self.value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.slider.valueChanged.connect(self._moved)
+        self.slider.sliderReleased.connect(self.released.emit)
+        lay.addWidget(self.slider)
+        lay.addWidget(self.value_label)
+        self.value_label.setText(f"{self.slider.value()} %")
+
+    def _moved(self, v):
+        self.value_label.setText(f"{v} %")
+        self.changed.emit(v / 100)
+
+
 class CorrectionsEditor(QWidget):
     """Liste de paires « ce que le modèle écrit » -> « ce que tu veux »."""
     changed = Signal(list)

@@ -10,8 +10,8 @@ from .. import audio, system
 from ..hotkey import key_labels
 from . import icons
 from .theme import C
-from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, Row, SecondsSlider, Segmented, Select, StatusDot,
-                      Toggle, button, label)
+from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlider, Row, SecondsSlider, Segmented,
+                      Select, StatusDot, Toggle, button, label)
 
 DEFAULT_LABEL = "Défaut Windows"
 
@@ -340,8 +340,15 @@ class AudioPage(QWidget):
         card.add_row(Row("Test de la sortie", "Joue le son de début puis le son de fin sur la sortie choisie", test))
 
         self.beeps = Toggle(cfg["beeps"])
-        self.beeps.toggled.connect(lambda v: cfg.set("beeps", v))
-        card.add_row(Row("Bips de début et de fin", "Un son confirme que l'écoute commence et se termine", self.beeps))
+        self.beeps.toggled.connect(self.on_beeps)
+        card.add_row(Row("Sons de début et de fin", "Un son confirme que l'écoute commence et se termine", self.beeps))
+
+        self.volume = PercentSlider(cfg["cue_volume"])
+        self.volume.changed.connect(lambda v: cfg.set("cue_volume", v))
+        self.volume.released.connect(lambda: audio.play_cue("start", cfg["output_device"], cfg["cue_volume"]))
+        self.volume_row = Row("Volume des sons", "Relâche le curseur pour entendre le résultat", self.volume)
+        card.add_row(self.volume_row)
+        self.volume_row.setEnabled(cfg["beeps"])
         lay.addWidget(card)
         lay.addStretch()
 
@@ -349,9 +356,14 @@ class AudioPage(QWidget):
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.tick)
 
+    def on_beeps(self, on):
+        self.cfg.set("beeps", on)
+        self.volume_row.setEnabled(on)
+
     def play_test(self):
-        audio.play_cue("start", self.cfg["output_device"])
-        QTimer.singleShot(650, lambda: audio.play_cue("stop", self.cfg["output_device"]))
+        vol = self.cfg["cue_volume"]
+        audio.play_cue("start", self.cfg["output_device"], vol)
+        QTimer.singleShot(650, lambda: audio.play_cue("stop", self.cfg["output_device"], vol))
 
     def on_mic(self):
         self.cfg.set("input_device", self.mic_select.currentData())
@@ -431,7 +443,8 @@ class ModelPage(QWidget):
         self.vocab.setPlaceholderText("Prénoms, marques, termes métier, séparés par des virgules")
         self.vocab.setFixedHeight(84)
         self.vocab.textChanged.connect(lambda: cfg.set("vocabulary", self.vocab.toPlainText()))
-        card.add_row(Row("Vocabulaire", "Des mots que le modèle doit savoir écrire correctement", self.vocab, vertical=True))
+        card.add_row(Row("Vocabulaire", "Des mots que le modèle doit savoir écrire (les 40 derniers comptent). "
+                         "Pour un mot qui résiste, utilise plutôt les corrections.", self.vocab, vertical=True))
 
         self.corr = CorrectionsEditor(cfg["corrections"])
         self.corr.changed.connect(lambda pairs: cfg.set("corrections", pairs))
