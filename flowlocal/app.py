@@ -6,17 +6,20 @@ from . import system
 
 system.add_cuda_dlls()
 
-from PySide6.QtCore import QLockFile, Qt  # noqa: E402
 from PySide6.QtGui import QAction, QFont, QIcon  # noqa: E402
+from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
 
-from .config import ASSETS, DATA_DIR, Config  # noqa: E402
+from .config import ASSETS, Config  # noqa: E402
 from .engine import Engine  # noqa: E402
 from .history import History  # noqa: E402
 from .hotkey import HotkeyCapture, HotkeyWatcher  # noqa: E402
 from .ui.pill import Pill  # noqa: E402
 from .ui.theme import QSS  # noqa: E402
 from .ui.window import MainWindow  # noqa: E402
+
+
+SERVER_NAME = "FlowLocal-single-instance"
 
 
 def run():
@@ -29,9 +32,16 @@ def run():
     app.setFont(font)
     app.setStyleSheet(QSS)
 
-    lock = QLockFile(str(DATA_DIR / "app.lock"))
-    if not lock.tryLock(100):
-        sys.exit(0)  # déjà lancée
+    # une seule instance : un second lancement (raccourci, barre des tâches) rouvre la fenêtre de la première
+    probe = QLocalSocket()
+    probe.connectToServer(SERVER_NAME)
+    if probe.waitForConnected(400):
+        probe.write(b"show")
+        probe.waitForBytesWritten(400)
+        sys.exit(0)
+    QLocalServer.removeServer(SERVER_NAME)
+    server = QLocalServer()
+    server.listen(SERVER_NAME)
 
     cfg, history = Config(), History()
     engine = Engine(cfg)
@@ -70,9 +80,26 @@ def run():
     quit_act = QAction("Quitter", menu)
 
     def show_window():
+        if win.isMinimized():
+            win.showNormal()
         win.show()
         win.raise_()
         win.activateWindow()
+
+    def on_second_launch():
+        conn = server.nextPendingConnection()
+        if conn:
+            conn.disconnected.connect(conn.deleteLater)
+        show_window()
+
+    def on_hidden_to_tray():
+        if not cfg["tray_hint_shown"]:
+            cfg.set("tray_hint_shown", True)
+            tray.showMessage("Flow Local reste actif", "Clique sur l'icône près de l'horloge pour rouvrir la fenêtre.",
+                             QSystemTrayIcon.Information, 5000)
+
+    server.newConnection.connect(on_second_launch)
+    win.hidden_to_tray.connect(on_hidden_to_tray)
 
     def quit_app():
         win.quitting = True
@@ -90,10 +117,8 @@ def run():
 
     if "--hidden" not in sys.argv:
         show_window()
-    elif not cfg["tray_hint_shown"]:
-        cfg.set("tray_hint_shown", True)
 
     reload_model()
     code = app.exec()
-    lock.unlock()
+    server.close()
     sys.exit(code)

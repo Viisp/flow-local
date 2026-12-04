@@ -1,5 +1,5 @@
 """Fenêtre principale : barre latérale + pages."""
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QIcon, QPixmap
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QPushButton, QStackedWidget, QVBoxLayout, QWidget
 
@@ -12,6 +12,8 @@ from .widgets import label
 
 
 class MainWindow(QMainWindow):
+    hidden_to_tray = Signal()
+
     def __init__(self, engine, cfg, history, capture, reload_model):
         super().__init__()
         self.setWindowTitle("Flow Local")
@@ -95,3 +97,4 @@ class MainWindow(QMainWindow):
         else:
             e.ignore()
             self.hide()
+            self.hidden_to_tray.emit()
