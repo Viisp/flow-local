@@ -83,6 +83,11 @@ class MainWindow(QMainWindow):
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
 
+    def sync_settings(self):
+        """Réaffiche les réglages après un changement fait dans le panneau de réglages rapides."""
+        for page in (self.shortcuts, self.audio, self.model):
+            page.sync()
+
     def go(self, index):
         self.stack.setCurrentIndex(index)
         self.group.buttons()[index].setChecked(True)
@@ -90,6 +95,7 @@ class MainWindow(QMainWindow):
     def showEvent(self, e):
         super().showEvent(e)
         system.style_titlebar(int(self.winId()))
+        self.sync_settings()
 
     def closeEvent(self, e):
         if self.quitting:

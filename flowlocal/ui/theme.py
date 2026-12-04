@@ -36,6 +36,7 @@ QLabel#quote {{ font-size: 15px; line-height: 150%; }}
 QWidget#sidebar {{ background: {C.side}; border-right: 1px solid {C.line}; }}
 QFrame#card {{ background: {C.surface}; border: 1px solid {C.line}; border-radius: 12px; }}
 QFrame#divider {{ background: {C.line}; border: 0; }}
+QFrame#popup {{ background: {C.surface}; border: 1px solid {C.line2}; border-radius: 14px; }}
 
 QPushButton {{ border: 1px solid transparent; border-radius: 8px; padding: 0 14px; min-height: 36px; }}
 QPushButton#primary {{ background: {C.t1}; color: {C.on_accent}; font-weight: 500; }}

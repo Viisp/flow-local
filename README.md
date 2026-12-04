@@ -12,6 +12,7 @@ La transcription tourne sur ton PC avec [faster-whisper](https://github.com/SYST
 - Français + anglais : français avec des mots anglais, ou phrase entière en anglais
 - Commandes vocales : « virgule », « point d'interrogation », « à la ligne », « ouvre les guillemets », « tiret », « trait d'union »...
 - Vocabulaire (aide le modèle) et dictionnaire de corrections (remplacement exact après transcription)
+- Réglages rapides : un clic sur l'icône près de l'horloge ouvre un petit panneau (micro, langue, mode, pause, sons, commandes vocales), un double-clic ouvre la fenêtre complète
 - Historique local, icône dans la zone de notification, lancement au démarrage de Windows
 
 ## Installation
@@ -53,4 +54,5 @@ tests/                  captures d'écran et test de bout en bout
 ## Installateur (pour un ami, sans Python)
 
 `pwsh -File packaging\build.ps1` fabrique `installer\FlowLocal-Setup-1.0.0.exe` (PyInstaller puis Inno Setup, version NVIDIA, environ 1,3 Go). Le modèle est téléchargé au premier lancement, avec une barre de progression. Les sons viennent de Mixkit (voir `assets/sounds/CREDITS.md`).
+
 

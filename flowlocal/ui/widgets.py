@@ -45,11 +45,11 @@ class Card(QFrame):
 class Row(QWidget):
     """Titre + description à gauche, contrôle à droite. Hauteur minimale 64."""
 
-    def __init__(self, title, desc="", control=None, vertical=False):
+    def __init__(self, title, desc="", control=None, vertical=False, compact=False):
         super().__init__()
-        self.setMinimumHeight(64)
+        self.setMinimumHeight(48 if compact else 64)
         outer = QVBoxLayout(self) if vertical else QHBoxLayout(self)
-        outer.setContentsMargins(20, 12, 20, 12)
+        outer.setContentsMargins(16, 6, 16, 6) if compact else outer.setContentsMargins(20, 12, 20, 12)
         outer.setSpacing(12)
         texts = QVBoxLayout()
         texts.setSpacing(2)
@@ -76,6 +76,14 @@ class Toggle(QAbstractButton):
         self._anim.setDuration(160)
         self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self.toggled.connect(self._slide)
+
+    def set_checked(self, on):
+        """Met à jour l'état sans émettre de signal ni animer (resynchronisation avec la config)."""
+        self.blockSignals(True)
+        self.setChecked(on)
+        self.blockSignals(False)
+        self._x = 1.0 if on else 0.0
+        self.update()
 
     def _slide(self, on):
         self._anim.stop()
@@ -155,9 +163,13 @@ class Select(QComboBox):
             self.set_data(value)
         self._chev = icons.pixmap("chevron", C.t2, 16)
 
-    def set_data(self, data):
+    def set_data(self, data, silent=False):
         i = self.findData(data)
+        if silent:
+            self.blockSignals(True)
         self.setCurrentIndex(i if i >= 0 else 0)
+        if silent:
+            self.blockSignals(False)
 
     def paintEvent(self, e):
         super().paintEvent(e)
@@ -261,7 +273,7 @@ class SecondsSlider(QWidget):
     """Curseur de durée en secondes (pas de 0,1 s) avec sa valeur affichée à droite."""
     changed = Signal(float)
 
-    def __init__(self, value, low=0.8, high=8.0):
+    def __init__(self, value, low=0.8, high=8.0, width=220):
         super().__init__()
         from PySide6.QtWidgets import QSlider
 
@@ -271,7 +283,7 @@ class SecondsSlider(QWidget):
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(int(low * 10), int(high * 10))
         self.slider.setValue(int(round(value * 10)))
-        self.slider.setFixedWidth(220)
+        self.slider.setFixedWidth(width)
         self.slider.setCursor(Qt.PointingHandCursor)
         self.value_label = label("", "mono")
         self.value_label.setFixedWidth(48)
@@ -279,6 +291,12 @@ class SecondsSlider(QWidget):
         self.slider.valueChanged.connect(self._moved)
         lay.addWidget(self.slider)
         lay.addWidget(self.value_label)
+        self._show(self.slider.value())
+
+    def set_value(self, seconds):
+        self.slider.blockSignals(True)
+        self.slider.setValue(int(round(seconds * 10)))
+        self.slider.blockSignals(False)
         self._show(self.slider.value())
 
     def _show(self, v):
@@ -294,7 +312,7 @@ class PercentSlider(QWidget):
     changed = Signal(float)
     released = Signal()
 
-    def __init__(self, value):
+    def __init__(self, value, width=220):
         super().__init__()
         from PySide6.QtWidgets import QSlider
 
@@ -306,7 +324,7 @@ class PercentSlider(QWidget):
         self.slider.setSingleStep(5)
         self.slider.setPageStep(10)
         self.slider.setValue(int(round(value * 100)))
-        self.slider.setFixedWidth(220)
+        self.slider.setFixedWidth(width)
         self.slider.setCursor(Qt.PointingHandCursor)
         self.value_label = label("", "mono")
         self.value_label.setFixedWidth(48)
@@ -315,6 +333,12 @@ class PercentSlider(QWidget):
         self.slider.sliderReleased.connect(self.released.emit)
         lay.addWidget(self.slider)
         lay.addWidget(self.value_label)
+        self.value_label.setText(f"{self.slider.value()} %")
+
+    def set_value(self, fraction):
+        self.slider.blockSignals(True)
+        self.slider.setValue(int(round(fraction * 100)))
+        self.slider.blockSignals(False)
         self.value_label.setText(f"{self.slider.value()} %")
 
     def _moved(self, v):

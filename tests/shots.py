@@ -56,6 +56,12 @@ def shoot(i):
         pill.grab().save(str(OUT / "pill.png"))
         pill.mode = "working"
         pill.grab().save(str(OUT / "pill_working.png"))
+        from flowlocal.ui.quick import QuickSettings
+        q = QuickSettings(cfg)
+        q.refresh()
+        q.adjustSize()
+        q.set_status("ready", "Prêt")
+        q.grab().save(str(OUT / "quick.png"))
         app.quit()
         return
     win.stack.setCurrentIndex(i)

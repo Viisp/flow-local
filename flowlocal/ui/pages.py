@@ -14,6 +14,8 @@ from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlide
                       Select, StatusDot, Toggle, button, label)
 
 DEFAULT_LABEL = "Défaut Windows"
+LANGUAGES = [("Français + anglais", "fr+en"), ("Français", "fr"), ("English", "en"), ("Español", "es"),
+             ("Deutsch", "de"), ("Italiano", "it"), ("Português", "pt"), ("Détection automatique", "auto")]
 
 
 def page_shell(title, subtitle=""):
@@ -268,6 +270,17 @@ class ShortcutsPage(QWidget):
         self.timer.setInterval(40)
         self.timer.timeout.connect(self.probe)
 
+    def sync(self):
+        """Relit la config (modifiée depuis les réglages rapides) sans déclencher de signaux."""
+        c = self.cfg
+        self.keys.set_keys(key_labels(c["hotkey"]))
+        self.presets.set_value(c["hotkey"])
+        self.mode.set_value(c["mode"])
+        self.auto.set_checked(c["auto_stop"])
+        self.silence.set_value(c["silence_seconds"])
+        self.auto_row.setEnabled(c["mode"] == "toggle")
+        self.silence_row.setEnabled(c["mode"] == "toggle")
+
     def probe(self):
         import keyboard
 
@@ -356,6 +369,14 @@ class AudioPage(QWidget):
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.tick)
 
+    def sync(self):
+        c = self.cfg
+        self.mic_select.set_data(c["input_device"], silent=True)
+        self.out_select.set_data(c["output_device"], silent=True)
+        self.beeps.set_checked(c["beeps"])
+        self.volume.set_value(c["cue_volume"])
+        self.volume_row.setEnabled(c["beeps"])
+
     def on_beeps(self, on):
         self.cfg.set("beeps", on)
         self.volume_row.setEnabled(on)
@@ -422,9 +443,7 @@ class ModelPage(QWidget):
         self.hw = label("Chargement…", "mono")
         card.add_row(Row("Calcul", "Le matériel qui exécute le modèle", self.hw))
 
-        langs = [("Français + anglais", "fr+en"), ("Français", "fr"), ("English", "en"), ("Español", "es"), ("Deutsch", "de"), ("Italiano", "it"),
-                 ("Português", "pt"), ("Détection automatique", "auto")]
-        self.lang = Select(langs, cfg["language"])
+        self.lang = Select(LANGUAGES, cfg["language"])
         self.lang.setFixedWidth(220)
         self.lang.currentIndexChanged.connect(lambda: cfg.set("language", self.lang.currentData()))
         card.add_row(Row("Langue parlée", "Français + anglais : pour parler français avec des mots anglais, ou une phrase entière en anglais",
@@ -456,6 +475,12 @@ class ModelPage(QWidget):
         card.add_row(Row("Lancer au démarrage de Windows", "L'app démarre réduite dans la zone de notification", self.auto))
         lay.addWidget(card)
         lay.addStretch()
+
+    def sync(self):
+        c = self.cfg
+        self.lang.set_data(c["language"], silent=True)
+        self.voice.set_checked(c["voice_commands"])
+        self.fillers.set_checked(c["clean_fillers"])
 
     def set_compute(self, compute):
         self.hw.setText(f"{compute} · {self.engine.model_name}")

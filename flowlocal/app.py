@@ -16,6 +16,7 @@ from .engine import Engine  # noqa: E402
 from .history import History  # noqa: E402
 from .hotkey import HotkeyCapture, HotkeyWatcher  # noqa: E402
 from .ui.pill import Pill  # noqa: E402
+from .ui.quick import QuickSettings  # noqa: E402
 from .ui.theme import QSS  # noqa: E402
 from .ui.window import MainWindow  # noqa: E402
 
@@ -103,7 +104,7 @@ def run():
     def on_hidden_to_tray():
         if not cfg["tray_hint_shown"]:
             cfg.set("tray_hint_shown", True)
-            tray.showMessage("Flow Local reste actif", "Clique sur l'icône près de l'horloge pour rouvrir la fenêtre.",
+            tray.showMessage("Flow Local reste actif", "Clique sur l'icône près de l'horloge pour les réglages rapides, double-clique pour rouvrir la fenêtre.",
                              QSystemTrayIcon.Information, 5000)
 
     server.newConnection.connect(on_second_launch)
@@ -120,7 +121,20 @@ def run():
     menu.addSeparator()
     menu.addAction(quit_act)
     tray.setContextMenu(menu)
-    tray.activated.connect(lambda r: show_window() if r == QSystemTrayIcon.Trigger else None)
+    quick = QuickSettings(cfg)
+    quick.open_window.connect(show_window)
+    quick.quit_app.connect(quit_app)
+    quick.changed.connect(win.sync_settings)
+    engine.state.connect(quick.set_status)
+
+    def on_tray(reason):
+        if reason == QSystemTrayIcon.Trigger:        # un clic : réglages rapides
+            quick.show_near_cursor()
+        elif reason == QSystemTrayIcon.DoubleClick:  # double-clic : fenêtre complète
+            quick.hide()
+            show_window()
+
+    tray.activated.connect(on_tray)
     tray.show()
 
     if "--hidden" not in sys.argv:
