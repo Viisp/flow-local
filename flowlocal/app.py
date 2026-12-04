@@ -1,4 +1,5 @@
 """Point d'entrée : assemble moteur, raccourci, fenêtre, pastille et icône de la zone de notification."""
+import ctypes
 import sys
 import threading
 
@@ -23,8 +24,14 @@ SERVER_NAME = "FlowLocal-single-instance"
 
 
 def run():
+    # identité propre dans la barre des tâches : sans elle, Windows affiche l'icône de pythonw.exe
+    try:
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Viisp.FlowLocal")
+    except Exception:
+        pass
     app = QApplication(sys.argv)
     app.setApplicationName("Flow Local")
+    app.setWindowIcon(QIcon(str(ASSETS / "icon.ico")))
     app.setQuitOnLastWindowClosed(False)
     app.setStyle("Fusion")
     font = QFont("Segoe UI Variable Text")
