@@ -3,14 +3,15 @@ from datetime import datetime
 
 import pyperclip
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QProgressBar, QScrollArea, QVBoxLayout,
+                               QWidget)
 
 from .. import audio, system
 from ..hotkey import key_labels
 from . import icons
 from .theme import C
-from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, Row, Segmented, Select, StatusDot, Toggle,
-                      button, label)
+from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, Row, SecondsSlider, Segmented, Select, StatusDot,
+                      Toggle, button, label)
 
 DEFAULT_LABEL = "Défaut Windows"
 
@@ -58,7 +59,13 @@ class HomePage(QWidget):
         head.addSpacing(8)
         head.addWidget(self.status)
         outer.addLayout(head)
-        outer.addSpacing(8)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.bar.setFixedHeight(4)
+        self.bar.hide()
+        outer.addWidget(self.bar)
+        outer.addSpacing(4)
 
         # raccourci + bouton de test
         hero = Card(24)
@@ -184,6 +191,12 @@ class HomePage(QWidget):
         self.dot.set_state(state)
         self.status.setText(text)
 
+    def set_progress(self, p):
+        """Barre fine sous l'en-tête pendant le téléchargement du modèle ; cachée quand p < 0."""
+        self.bar.setVisible(p >= 0)
+        if p >= 0:
+            self.bar.setValue(int(p * 1000))
+
     def copy_last(self):
         if self.history.items:
             pyperclip.copy(self.history.items[0]["text"])
@@ -229,6 +242,14 @@ class ShortcutsPage(QWidget):
         card.add_row(self.auto_row)
         self.auto_row.setEnabled(cfg["mode"] == "toggle")
 
+        self.silence = SecondsSlider(cfg["silence_seconds"])
+        self.silence.changed.connect(lambda v: cfg.set("silence_seconds", v))
+        self.silence_row = Row("Pause avant de refermer",
+                               "Si tu réfléchis en parlant, allonge cette durée : la pastille attend plus longtemps avant de se refermer",
+                               self.silence)
+        card.add_row(self.silence_row)
+        self.silence_row.setEnabled(cfg["mode"] == "toggle")
+
         probe = QWidget()
         pl = QHBoxLayout(probe)
         pl.setContentsMargins(0, 0, 0, 0)
@@ -268,6 +289,7 @@ class ShortcutsPage(QWidget):
     def on_mode(self, mode):
         self.cfg.set("mode", mode)
         self.auto_row.setEnabled(mode == "toggle")
+        self.silence_row.setEnabled(mode == "toggle")
 
     def set_hotkey(self, combo):
         self.cfg.set("hotkey", combo)
@@ -314,8 +336,8 @@ class AudioPage(QWidget):
         card.add_row(Row("Sortie audio", "Le périphérique qui joue les bips de début et de fin", self.out_select))
 
         test = button("Tester le son", "secondary", "play")
-        test.clicked.connect(lambda: audio.play_tone(660, cfg["output_device"], 0.18))
-        card.add_row(Row("Test de la sortie", "Joue un court son sur la sortie choisie", test))
+        test.clicked.connect(self.play_test)
+        card.add_row(Row("Test de la sortie", "Joue le son de début puis le son de fin sur la sortie choisie", test))
 
         self.beeps = Toggle(cfg["beeps"])
         self.beeps.toggled.connect(lambda v: cfg.set("beeps", v))
@@ -326,6 +348,10 @@ class AudioPage(QWidget):
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self.tick)
+
+    def play_test(self):
+        audio.play_cue("start", self.cfg["output_device"])
+        QTimer.singleShot(650, lambda: audio.play_cue("stop", self.cfg["output_device"]))
 
     def on_mic(self):
         self.cfg.set("input_device", self.mic_select.currentData())
@@ -428,9 +454,12 @@ class ModelPage(QWidget):
 
     def on_autostart(self, on):
         import sys
-        from ..config import APP_DIR
+        from ..config import APP_DIR, FROZEN
 
-        cmd = f'"{APP_DIR / ".venv" / "Scripts" / "pythonw.exe"}" "{APP_DIR / "main.py"}" --hidden'
+        if FROZEN:
+            cmd = f'"{sys.executable}" --hidden'
+        else:
+            cmd = f'"{APP_DIR / ".venv" / "Scripts" / "pythonw.exe"}" "{APP_DIR / "main.py"}" --hidden'
         try:
             system.set_autostart(on, cmd)
         except OSError:

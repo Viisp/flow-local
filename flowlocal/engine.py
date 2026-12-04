@@ -2,6 +2,7 @@
 import re
 import threading
 import time
+from pathlib import Path
 
 import keyboard
 import pyperclip
@@ -10,7 +11,6 @@ from PySide6.QtCore import QObject, Signal
 from . import audio
 
 SPEECH_LEVEL = 0.38       # niveau (0..1, échelle -60..0 dB) au-dessus duquel on considère que tu parles
-SILENCE_SECONDS = 1.4     # silence après la parole qui referme l'écoute
 NO_SPEECH_SECONDS = 8.0   # rien dit du tout : on referme
 MAX_SECONDS = 180.0
 BILINGUAL_PRIMER = "Salut, on push le commit puis on ouvre une pull request sur GitHub. Okay, let's go."
@@ -101,6 +101,7 @@ class Engine(QObject):
     state = Signal(str, str)
     result = Signal(str, float, int)     # texte, secondes de traitement, nombre de mots
     model_ready = Signal(str)            # "GPU" ou "CPU"
+    progress = Signal(float)             # 0..1 pendant le téléchargement du modèle, -1 une fois fini
 
     def __init__(self, cfg):
         super().__init__()
@@ -124,17 +125,57 @@ class Engine(QObject):
         return time.time() - self.started_at if self.recording else 0.0
 
     # --- modèle
+    def _model_path(self, name):
+        """Dossier du modèle. Au premier lancement, le télécharge en signalant la progression."""
+        from faster_whisper.utils import download_model
+
+        try:
+            return download_model(name, local_files_only=True)
+        except Exception:
+            pass
+        stop = threading.Event()
+        threading.Thread(target=self._watch_download, args=(name, stop), daemon=True).start()
+        try:
+            return download_model(name)
+        finally:
+            stop.set()
+            self.progress.emit(-1.0)
+
+    def _watch_download(self, name, stop):
+        """Mesure la taille déjà téléchargée dans le cache Hugging Face et la compare à la taille attendue."""
+        try:
+            from fnmatch import fnmatch
+
+            from faster_whisper.utils import _MODELS
+            from huggingface_hub import HfApi, constants
+
+            repo = name if "/" in name else _MODELS[name]
+            wanted = ["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"]
+            info = HfApi().model_info(repo, files_metadata=True)
+            total = sum((s.size or 0) for s in info.siblings if any(fnmatch(s.rfilename, p) for p in wanted))
+            blobs = Path(constants.HF_HUB_CACHE) / ("models--" + repo.replace("/", "--")) / "blobs"
+        except Exception:
+            return
+        while not stop.is_set() and total:
+            done = sum(f.stat().st_size for f in blobs.glob("*")) if blobs.exists() else 0
+            pct = min(done / total, 0.99)
+            self.progress.emit(pct)
+            self.state.emit("loading", f"Téléchargement du modèle : {int(pct * 100)} %")
+            time.sleep(0.5)
+
     def load_model(self):
         name = self.cfg["model"]
-        self.state.emit("loading", "Chargement du modèle (le premier lancement le télécharge)")
+        self.state.emit("loading", "Chargement du modèle")
         try:
             from faster_whisper import WhisperModel
 
+            path = self._model_path(name)
+            self.state.emit("loading", "Chargement du modèle")
             try:
-                self.model = WhisperModel(name, device="cuda", compute_type="float16")
+                self.model = WhisperModel(path, device="cuda", compute_type="float16")
                 self.compute = "GPU"
             except Exception:
-                self.model = WhisperModel(name, device="cpu", compute_type="int8")
+                self.model = WhisperModel(path, device="cpu", compute_type="int8")
                 self.compute = "CPU"
             self.model_name = name
             self.model_ready.emit(self.compute)
@@ -158,7 +199,7 @@ class Engine(QObject):
             self.started_at = time.time()
             self.recording = True
         if self.cfg["beeps"]:
-            audio.play_tone(880, self.cfg["output_device"])
+            audio.play_cue("start", self.cfg["output_device"])
         self.state.emit("recording", "Écoute")
         threading.Thread(target=self._watch_silence, daemon=True).start()
 
@@ -175,7 +216,7 @@ class Engine(QObject):
                 quiet_since = now
             if now - begin > MAX_SECONDS:
                 break
-            if auto and heard and quiet_since and now - quiet_since > SILENCE_SECONDS:
+            if auto and heard and quiet_since and now - quiet_since > self.cfg["silence_seconds"]:
                 break
             if auto and not heard and now - begin > NO_SPEECH_SECONDS:
                 break
@@ -188,7 +229,7 @@ class Engine(QObject):
             self.recording = False
             samples = self.mic.stop()
         if self.cfg["beeps"]:
-            audio.play_tone(560, self.cfg["output_device"])
+            audio.play_cue("stop", self.cfg["output_device"])
         if samples.size < audio.SAMPLE_RATE * 0.4:
             self.state.emit("ready", "Trop court, ignoré")
             return

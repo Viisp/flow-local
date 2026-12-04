@@ -1,9 +1,12 @@
 """Micro, sortie audio et niveau sonore (WASAPI sous Windows : noms complets, conversion automatique)."""
 import math
 import threading
+import wave
 
 import numpy as np
 import sounddevice as sd
+
+from .config import ASSETS
 
 SAMPLE_RATE = 16000
 
@@ -96,17 +99,42 @@ class MicStream:
         return np.zeros(0, dtype="float32")
 
 
-def play_tone(freq, device_name="", duration=0.08, volume=0.22):
-    """Joue un court bip sur le périphérique de sortie choisi."""
+_CUES = {}
+
+
+def _load_cue(name):
+    """Charge assets/sounds/<name>.wav (mono, 16 bits) une seule fois."""
+    if name not in _CUES:
+        with wave.open(str(ASSETS / "sounds" / f"{name}.wav")) as w:
+            data = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype("float32") / 32768
+            _CUES[name] = (data, w.getframerate())
+    return _CUES[name]
+
+
+def _play(name, device_name, volume):
+    idx = resolve(device_name, "out")
+    info = sd.query_devices(idx)
+    out_sr = int(info["default_samplerate"])
+    data, sr = _load_cue(name)
+    if out_sr != sr:
+        data = np.interp(np.linspace(0, len(data), int(len(data) * out_sr / sr), endpoint=False),
+                         np.arange(len(data)), data).astype("float32")
+    stereo = np.column_stack([data * volume, data * volume])  # certains périphériques (Sonar, 7.1) refusent le mono
+    wasapi = "WASAPI" in sd.query_hostapis(info["hostapi"])["name"]
+    # auto_convert : Windows adapte le nombre de canaux et la fréquence au périphérique
+    sd.play(stereo, out_sr, device=idx, extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
+
+
+def play_cue(name, device_name="", volume=0.6):
+    """Joue le son « start » ou « stop » sur le périphérique de sortie choisi (sans bloquer)."""
 
     def run():
         try:
-            idx = resolve(device_name, "out")
-            sr = int(sd.query_devices(idx)["default_samplerate"]) if idx is not None else 44100
-            t = np.linspace(0, duration, int(sr * duration), False)
-            wave = (volume * np.sin(2 * np.pi * freq * t) * np.hanning(t.size)).astype("float32")
-            sd.play(wave, sr, device=idx)
+            _play(name, device_name, volume)
         except Exception:
-            pass
+            try:
+                _play(name, "", volume)  # dernier recours : sortie par défaut de Windows
+            except Exception:
+                pass
 
     threading.Thread(target=run, daemon=True).start()

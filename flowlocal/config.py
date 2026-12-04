@@ -1,8 +1,10 @@
 import json
 import os
+import sys
 from pathlib import Path
 
-APP_DIR = Path(__file__).resolve().parent.parent
+FROZEN = getattr(sys, "frozen", False)  # True une fois empaquetée avec PyInstaller (sans Python installé)
+APP_DIR = Path(sys._MEIPASS) if FROZEN else Path(__file__).resolve().parent.parent
 ASSETS = APP_DIR / "assets"
 DATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "FlowLocal"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -11,6 +13,7 @@ DEFAULTS = {
     "hotkey": "ctrl+alt",
     "mode": "toggle",            # toggle = un appui ouvre l'écoute, hold = maintenir
     "auto_stop": True,           # en mode toggle : se referme tout seul après un silence
+    "silence_seconds": 1.4,      # durée de silence avant fermeture (pauses de réflexion : l'allonger)
     "input_device": "",          # "" = défaut Windows
     "output_device": "",
     "model": "large-v3-turbo",

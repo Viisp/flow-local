@@ -10,7 +10,10 @@ RUN_NAME = "FlowLocal"
 
 def add_cuda_dlls():
     """Rend visibles cuBLAS et cuDNN installés via pip. À appeler avant d'importer ctranslate2."""
-    base = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+    if getattr(sys, "frozen", False):
+        base = Path(sys._MEIPASS) / "nvidia"
+    else:
+        base = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
     if not base.exists():
         return
     for sub in base.glob("*/bin"):

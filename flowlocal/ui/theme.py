@@ -80,6 +80,16 @@ QPlainTextEdit {{ background: {C.bg}; border: 1px solid {C.line2}; border-radius
     selection-background-color: {C.hover}; }}
 QPlainTextEdit:focus {{ border: 1px solid {C.t2}; }}
 
+QSlider::groove:horizontal {{ height: 4px; background: {C.line2}; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {C.t1}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {C.t1}; width: 16px; height: 16px; margin: -6px 0; border-radius: 8px; }}
+QSlider::handle:horizontal:hover {{ background: #ffffff; }}
+QSlider:disabled {{ }}
+QSlider::handle:horizontal:disabled {{ background: {C.t3}; }}
+QSlider::sub-page:horizontal:disabled {{ background: {C.t3}; }}
+QProgressBar {{ background: {C.line}; border: 0; border-radius: 2px; }}
+QProgressBar::chunk {{ background: {C.t1}; border-radius: 2px; }}
+
 QScrollArea {{ background: transparent; border: 0; }}
 QScrollArea > QWidget > QWidget {{ background: transparent; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 2px; }}

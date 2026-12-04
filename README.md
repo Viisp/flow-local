@@ -49,3 +49,8 @@ tests/                  captures d'écran et test de bout en bout
 `tools\make_shortcuts.ps1` crée les raccourcis du bureau et du menu Démarrer avec l'identité de l'app, pour que le bouton épinglé et la fenêtre en cours ne forment qu'une seule icône dans la barre des tâches.
 
 
+
+## Installateur (pour un ami, sans Python)
+
+`pwsh -File packaging\build.ps1` fabrique `installer\FlowLocal-Setup-1.0.0.exe` (PyInstaller puis Inno Setup, version NVIDIA, environ 1,3 Go). Le modèle est téléchargé au premier lancement, avec une barre de progression. Les sons viennent de Mixkit (voir `assets/sounds/CREDITS.md`).
+

@@ -257,6 +257,38 @@ class StatusDot(QWidget):
         p.drawEllipse(QRectF(1, 1, 8, 8))
 
 
+class SecondsSlider(QWidget):
+    """Curseur de durée en secondes (pas de 0,1 s) avec sa valeur affichée à droite."""
+    changed = Signal(float)
+
+    def __init__(self, value, low=0.8, high=8.0):
+        super().__init__()
+        from PySide6.QtWidgets import QSlider
+
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(12)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(int(low * 10), int(high * 10))
+        self.slider.setValue(int(round(value * 10)))
+        self.slider.setFixedWidth(220)
+        self.slider.setCursor(Qt.PointingHandCursor)
+        self.value_label = label("", "mono")
+        self.value_label.setFixedWidth(48)
+        self.value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.slider.valueChanged.connect(self._moved)
+        lay.addWidget(self.slider)
+        lay.addWidget(self.value_label)
+        self._show(self.slider.value())
+
+    def _show(self, v):
+        self.value_label.setText(f"{v / 10:.1f} s".replace(".", ","))
+
+    def _moved(self, v):
+        self._show(v)
+        self.changed.emit(v / 10)
+
+
 class CorrectionsEditor(QWidget):
     """Liste de paires « ce que le modèle écrit » -> « ce que tu veux »."""
     changed = Signal(list)

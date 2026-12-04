@@ -78,6 +78,7 @@ def run():
     engine.state.connect(on_state)
     engine.result.connect(on_result)
     engine.model_ready.connect(win.model.set_compute)
+    engine.progress.connect(win.home.set_progress)
 
     # zone de notification
     tray = QSystemTrayIcon(QIcon(str(ASSETS / "icon.ico")), app)
