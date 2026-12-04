@@ -1,0 +1,509 @@
+"""Pages de la fenêtre : Dictée, Audio, Modèle, Historique."""
+from datetime import datetime
+
+import pyperclip
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QScrollArea, QVBoxLayout, QWidget)
+
+from .. import audio, system
+from ..hotkey import key_labels
+from . import icons
+from .theme import C
+from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, Row, Segmented, Select, StatusDot, Toggle,
+                      button, label)
+
+DEFAULT_LABEL = "Défaut Windows"
+
+
+def page_shell(title, subtitle=""):
+    """Colonne avec titre. Renvoie (widget, layout de contenu)."""
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    lay.setContentsMargins(32, 28, 32, 28)
+    lay.setSpacing(16)
+    head = QVBoxLayout()
+    head.setSpacing(4)
+    head.addWidget(label(title, "h1"))
+    if subtitle:
+        head.addWidget(label(subtitle, "muted", wrap=True))
+    lay.addLayout(head)
+    lay.addSpacing(8)
+    return w, lay
+
+
+def divider():
+    d = QFrame()
+    d.setObjectName("divider")
+    d.setFixedHeight(1)
+    return d
+
+
+class HomePage(QWidget):
+    open_shortcuts = Signal()
+
+    def __init__(self, engine, cfg, history, capture, parent=None):
+        super().__init__(parent)
+        self.engine, self.cfg, self.history, self.capture = engine, cfg, history, capture
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(32, 28, 32, 28)
+        outer.setSpacing(16)
+
+        # en-tête : titre à gauche, état à droite
+        head = QHBoxLayout()
+        head.addWidget(label("Dictée", "h1"))
+        head.addStretch()
+        self.dot = StatusDot()
+        self.status = label("Démarrage", "muted")
+        head.addWidget(self.dot)
+        head.addSpacing(8)
+        head.addWidget(self.status)
+        outer.addLayout(head)
+        outer.addSpacing(8)
+
+        # raccourci + bouton de test
+        hero = Card(24)
+        top = QHBoxLayout()
+        top.setSpacing(32)
+        left = QVBoxLayout()
+        left.setSpacing(12)
+        left.addWidget(label("Raccourci global", "h2"))
+        self.keys = KeyCaps(key_labels(cfg["hotkey"]), px=14, height=36)
+        left.addWidget(self.keys)
+        self.hint = label("Maintiens les touches, parle, relâche. Le texte s'écrit là où se trouve ton curseur.",
+                          "muted", wrap=True)
+        left.addWidget(self.hint)
+        top.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        right.setSpacing(12)
+        self.ptt = button("Maintenir pour parler", "record", "mic", C.t1)
+        self.ptt.setMinimumHeight(44)
+        self.ptt.setMinimumWidth(240)
+        self.ptt.pressed.connect(lambda: self.engine.start("window"))
+        self.ptt.released.connect(self.engine.stop)
+        right.addWidget(self.ptt)
+        self.meter = LevelMeter(28)
+        right.addWidget(self.meter)
+        right.addWidget(label("Depuis la fenêtre, le texte est copié dans le presse-papiers", "faint", wrap=True))
+        top.addLayout(right)
+        hero.box.addLayout(top)
+        hero.box.addSpacing(20)
+        hero.box.addWidget(divider())
+        hero.box.addSpacing(16)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(12)
+        self.mode_text = label("", "muted")
+        bottom.addWidget(self.mode_text)
+        bottom.addStretch()
+        self.change = button("Modifier le raccourci", "secondary", "keyboard")
+        self.change.clicked.connect(self.open_shortcuts.emit)
+        bottom.addWidget(self.change)
+        hero.box.addLayout(bottom)
+        outer.addWidget(hero)
+
+        # chiffres du jour
+        stats = Card()
+        srow = QHBoxLayout()
+        srow.setContentsMargins(0, 0, 0, 0)
+        srow.setSpacing(0)
+        self.stat_words, self.stat_count, self.stat_delay = label("0", "stat"), label("0", "stat"), label("0,0 s", "stat")
+        for i, (caption, value) in enumerate([("Mots aujourd'hui", self.stat_words), ("Dictées aujourd'hui", self.stat_count),
+                                              ("Délai moyen de transcription", self.stat_delay)]):
+            cell = QVBoxLayout()
+            cell.setContentsMargins(20, 16, 20, 16)
+            cell.setSpacing(4)
+            cell.addWidget(label(caption, "faint"))
+            cell.addWidget(value)
+            wrap = QWidget()
+            wrap.setLayout(cell)
+            if i:
+                v = QFrame()
+                v.setObjectName("divider")
+                v.setFixedWidth(1)
+                srow.addWidget(v)
+            srow.addWidget(wrap, 1)
+        stats.box.addLayout(srow)
+        outer.addWidget(stats)
+
+        # dernière dictée
+        last = Card(20)
+        lh = QHBoxLayout()
+        lh.addWidget(label("Dernière dictée", "h2"))
+        lh.addStretch()
+        self.meta = label("", "mono")
+        lh.addWidget(self.meta)
+        self.copy_btn = button("", "ghost", "copy")
+        self.copy_btn.setToolTip("Copier le texte")
+        self.copy_btn.setFixedSize(36, 36)
+        self.copy_btn.setStyleSheet("padding: 0;")
+        self.copy_btn.clicked.connect(self.copy_last)
+        lh.addWidget(self.copy_btn)
+        last.box.addLayout(lh)
+        last.box.addSpacing(8)
+        self.last_text = label("Aucune dictée pour l'instant", "muted", wrap=True)
+        self.last_text.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        last.box.addWidget(self.last_text)
+        outer.addWidget(last)
+        outer.addStretch()
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(33)
+        self.timer.timeout.connect(lambda: self.meter.set_level(self.engine.level if self.engine.recording else 0.0))
+        self.timer.start()
+        self.refresh()
+        self.refresh_shortcut()
+
+    def refresh_shortcut(self):
+        self.keys.set_keys(key_labels(self.cfg["hotkey"]))
+        if self.cfg["mode"] == "hold":
+            self.hint.setText("Maintiens les touches, parle, relâche. Le texte s'écrit là où se trouve ton curseur.")
+            self.mode_text.setText("Mode : maintenir")
+        else:
+            auto = "elle se ferme toute seule quand tu t'arrêtes" if self.cfg["auto_stop"] else "appuie de nouveau pour terminer"
+            self.hint.setText(f"Appuie une fois : la pastille s'ouvre, parle, {auto}. Le texte s'écrit là où se trouve ton curseur.")
+            self.mode_text.setText("Mode : un appui")
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh_shortcut()
+
+    def refresh(self):
+        w, n, avg = self.history.stats()
+        self.stat_words.setText(f"{w:,}".replace(",", " "))
+        self.stat_count.setText(str(n))
+        self.stat_delay.setText(f"{avg:.1f} s".replace(".", ","))
+        if self.history.items:
+            it = self.history.items[0]
+            self.last_text.setObjectName("quote")
+            self.last_text.setStyleSheet(f"color: {C.t1}; font-size: 15px;")
+            self.last_text.setText(it["text"])
+            self.meta.setText(f"{it['w']} mots · {it['s']:.1f} s".replace(".", ","))
+
+    def set_status(self, state, text):
+        self.dot.set_state(state)
+        self.status.setText(text)
+
+    def copy_last(self):
+        if self.history.items:
+            pyperclip.copy(self.history.items[0]["text"])
+            self.set_status("ready", "Copié dans le presse-papiers")
+
+class ShortcutsPage(QWidget):
+    PRESETS = [("ctrl+alt", "Ctrl + Alt"), ("ctrl+windows", "Ctrl + Win"), ("right ctrl", "Ctrl droite"),
+               ("f9", "F9")]
+
+    def __init__(self, cfg, capture, parent=None):
+        super().__init__(parent)
+        self.cfg, self.capture = cfg, capture
+        w, lay = page_shell("Raccourcis", "Le raccourci qui déclenche la dictée, depuis n'importe quelle application.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(w)
+
+        card = Card()
+        cell = QWidget()
+        cl = QHBoxLayout(cell)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(12)
+        self.keys = KeyCaps(key_labels(cfg["hotkey"]), px=14, height=36)
+        cl.addWidget(self.keys)
+        self.change = button("Modifier", "secondary", "keyboard")
+        self.change.clicked.connect(self.start_capture)
+        cl.addWidget(self.change)
+        card.add_row(Row("Push-to-talk", "Clique sur Modifier, puis appuie sur la combinaison voulue", cell))
+
+        self.presets = Segmented(self.PRESETS, cfg["hotkey"])
+        self.presets.changed.connect(self.set_hotkey)
+        card.add_row(Row("Suggestions", "Des combinaisons qui entrent rarement en conflit avec les autres applications",
+                         self.presets))
+
+        self.mode = Segmented([("toggle", "Un appui"), ("hold", "Maintenir")], cfg["mode"])
+        self.mode.changed.connect(self.on_mode)
+        card.add_row(Row("Mode", "Un appui : la pastille s'ouvre, tu parles, un second appui termine. Maintenir : tu parles tant que tu tiens les touches.",
+                         self.mode))
+
+        self.auto = Toggle(cfg["auto_stop"])
+        self.auto.toggled.connect(lambda v: cfg.set("auto_stop", v))
+        self.auto_row = Row("Fermer au silence", "En mode un appui, la pastille se referme toute seule quand tu arrêtes de parler", self.auto)
+        card.add_row(self.auto_row)
+        self.auto_row.setEnabled(cfg["mode"] == "toggle")
+
+        probe = QWidget()
+        pl = QHBoxLayout(probe)
+        pl.setContentsMargins(0, 0, 0, 0)
+        pl.setSpacing(8)
+        self.probe_dot = StatusDot()
+        self.probe_dot.set_state("loading")
+        self.probe_text = label("En attente", "muted")
+        pl.addWidget(self.probe_dot)
+        pl.addWidget(self.probe_text)
+        card.add_row(Row("Tester le raccourci", "Appuie sur ta combinaison : elle doit être détectée ici", probe))
+        lay.addWidget(card)
+        lay.addStretch()
+
+        capture.captured.connect(self.on_captured)
+        self.timer = QTimer(self)
+        self.timer.setInterval(40)
+        self.timer.timeout.connect(self.probe)
+
+    def probe(self):
+        import keyboard
+
+        try:
+            down = keyboard.is_pressed(self.cfg["hotkey"])
+        except Exception:
+            down = False
+        self.probe_dot.set_state("recording" if down else "loading")
+        self.probe_text.setText("Détecté" if down else "En attente")
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.timer.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.timer.stop()
+
+    def on_mode(self, mode):
+        self.cfg.set("mode", mode)
+        self.auto_row.setEnabled(mode == "toggle")
+
+    def set_hotkey(self, combo):
+        self.cfg.set("hotkey", combo)
+        self.keys.set_keys(key_labels(combo))
+
+    def start_capture(self):
+        self.change.setEnabled(False)
+        self.keys.set_keys(["Appuie sur la combinaison"])
+        self.capture.start()
+
+    def on_captured(self, combo):
+        self.change.setEnabled(True)
+        if combo:
+            self.set_hotkey(combo)
+        else:
+            self.keys.set_keys(key_labels(self.cfg["hotkey"]))
+        self.presets.set_value(self.cfg["hotkey"])
+
+
+class AudioPage(QWidget):
+    def __init__(self, engine, cfg, parent=None):
+        super().__init__(parent)
+        self.engine, self.cfg = engine, cfg
+        self.monitor = None
+        w, lay = page_shell("Audio", "Choisis le micro qui écoute et la sortie qui joue les bips.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(w)
+
+        card = Card()
+        mics = [(DEFAULT_LABEL, "")] + [(n, n) for n in audio.list_devices("in")]
+        self.mic_select = Select(mics, cfg["input_device"])
+        self.mic_select.currentIndexChanged.connect(self.on_mic)
+        card.add_row(Row("Micro", "Le périphérique d'entrée utilisé pour la dictée", self.mic_select))
+
+        self.meter = LevelMeter(32)
+        self.meter.setMinimumWidth(320)
+        card.add_row(Row("Niveau du micro", "Parle pour vérifier que le signal arrive. Le test s'arrête quand tu quittes cette page.",
+                         self.meter))
+
+        outs = [(DEFAULT_LABEL, "")] + [(n, n) for n in audio.list_devices("out")]
+        self.out_select = Select(outs, cfg["output_device"])
+        self.out_select.currentIndexChanged.connect(lambda: cfg.set("output_device", self.out_select.currentData()))
+        card.add_row(Row("Sortie audio", "Le périphérique qui joue les bips de début et de fin", self.out_select))
+
+        test = button("Tester le son", "secondary", "play")
+        test.clicked.connect(lambda: audio.play_tone(660, cfg["output_device"], 0.18))
+        card.add_row(Row("Test de la sortie", "Joue un court son sur la sortie choisie", test))
+
+        self.beeps = Toggle(cfg["beeps"])
+        self.beeps.toggled.connect(lambda v: cfg.set("beeps", v))
+        card.add_row(Row("Bips de début et de fin", "Un son confirme que l'écoute commence et se termine", self.beeps))
+        lay.addWidget(card)
+        lay.addStretch()
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(33)
+        self.timer.timeout.connect(self.tick)
+
+    def on_mic(self):
+        self.cfg.set("input_device", self.mic_select.currentData())
+        self.restart_monitor()
+
+    def restart_monitor(self):
+        self.stop_monitor()
+        if self.isVisible() and not self.engine.recording:
+            try:
+                self.monitor = audio.MicStream(self.cfg["input_device"])
+                self.monitor.start()
+            except Exception:
+                self.monitor = None
+
+    def stop_monitor(self):
+        if self.monitor:
+            self.monitor.stop()
+            self.monitor = None
+        self.meter.set_level(0.0)
+
+    def tick(self):
+        if self.engine.recording and self.monitor:
+            self.stop_monitor()
+        self.meter.set_level(self.monitor.level if self.monitor else 0.0)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.restart_monitor()
+        self.timer.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.timer.stop()
+        self.stop_monitor()
+
+
+class ModelPage(QWidget):
+    MODELS = [("small", "Léger"), ("large-v3-turbo", "Précis"), ("large-v3", "Maximum")]
+
+    def __init__(self, engine, cfg, reload_model, parent=None):
+        super().__init__(parent)
+        self.engine, self.cfg, self.reload_model = engine, cfg, reload_model
+        w, lay = page_shell("Modèle", "La transcription tourne entièrement sur ce PC avec Whisper. Aucun compte, aucun envoi.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(w)
+        outer.addWidget(scroll)
+
+        card = Card()
+        self.seg = Segmented(self.MODELS, cfg["model"])
+        self.seg.changed.connect(self.on_model)
+        card.add_row(Row("Précision", "Léger va vite. Précis est recommandé. Maximum est le plus fidèle, un peu plus lent.", self.seg))
+
+        self.hw = label("Chargement…", "mono")
+        card.add_row(Row("Calcul", "Le matériel qui exécute le modèle", self.hw))
+
+        langs = [("Français + anglais", "fr+en"), ("Français", "fr"), ("English", "en"), ("Español", "es"), ("Deutsch", "de"), ("Italiano", "it"),
+                 ("Português", "pt"), ("Détection automatique", "auto")]
+        self.lang = Select(langs, cfg["language"])
+        self.lang.setFixedWidth(220)
+        self.lang.currentIndexChanged.connect(lambda: cfg.set("language", self.lang.currentData()))
+        card.add_row(Row("Langue parlée", "Français + anglais : pour parler français avec des mots anglais, ou une phrase entière en anglais",
+                         self.lang))
+
+        self.fillers = Toggle(cfg["clean_fillers"])
+        self.fillers.toggled.connect(lambda v: cfg.set("clean_fillers", v))
+        card.add_row(Row("Retirer les hésitations", "Supprime les « euh » et les « hum » du texte inséré", self.fillers))
+
+        self.vocab = QPlainTextEdit(cfg["vocabulary"])
+        self.vocab.setPlaceholderText("Prénoms, marques, termes métier, séparés par des virgules")
+        self.vocab.setFixedHeight(84)
+        self.vocab.textChanged.connect(lambda: cfg.set("vocabulary", self.vocab.toPlainText()))
+        card.add_row(Row("Vocabulaire", "Des mots que le modèle doit savoir écrire correctement", self.vocab, vertical=True))
+
+        self.corr = CorrectionsEditor(cfg["corrections"])
+        self.corr.changed.connect(lambda pairs: cfg.set("corrections", pairs))
+        card.add_row(Row("Corrections", "Remplace automatiquement un mot mal écrit par le bon, après la transcription. "
+                         "Sans limite de taille, sans tenir compte des majuscules.", self.corr, vertical=True))
+
+        self.auto = Toggle(system.autostart_enabled())
+        self.auto.toggled.connect(self.on_autostart)
+        card.add_row(Row("Lancer au démarrage de Windows", "L'app démarre réduite dans la zone de notification", self.auto))
+        lay.addWidget(card)
+        lay.addStretch()
+
+    def set_compute(self, compute):
+        self.hw.setText(f"{compute} · {self.engine.model_name}")
+
+    def on_model(self, name):
+        self.cfg.set("model", name)
+        self.hw.setText("Chargement…")
+        self.reload_model()
+
+    def on_autostart(self, on):
+        import sys
+        from ..config import APP_DIR
+
+        cmd = f'"{APP_DIR / ".venv" / "Scripts" / "pythonw.exe"}" "{APP_DIR / "main.py"}" --hidden'
+        try:
+            system.set_autostart(on, cmd)
+        except OSError:
+            pass
+        self.cfg.set("autostart", on)
+
+
+class HistoryPage(QWidget):
+    def __init__(self, history, parent=None):
+        super().__init__(parent)
+        self.history = history
+        w, lay = page_shell("Historique", "Tes dictées restent sur cet ordinateur. Clique sur une ligne pour la copier.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(w)
+
+        bar = QHBoxLayout()
+        self.count = label("", "faint")
+        bar.addWidget(self.count)
+        bar.addStretch()
+        clear = button("Effacer l'historique", "danger", "trash", C.accent)
+        clear.clicked.connect(self.clear)
+        bar.addWidget(clear)
+        lay.addLayout(bar)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.holder = QWidget()
+        self.list = QVBoxLayout(self.holder)
+        self.list.setContentsMargins(0, 0, 0, 0)
+        self.list.setSpacing(0)
+        self.scroll.setWidget(self.holder)
+        lay.addWidget(self.scroll, 1)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.refresh()
+
+    def clear(self):
+        self.history.clear()
+        self.refresh()
+
+    def refresh(self):
+        while self.list.count():
+            it = self.list.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        items = self.history.items
+        self.count.setText(f"{len(items)} dictée" + ("s" if len(items) > 1 else ""))
+        if not items:
+            self.list.addWidget(label("Rien pour l'instant. Tes dictées apparaîtront ici.", "muted"))
+            self.list.addStretch()
+            return
+        card = Card()
+        for it in items:
+            card.add_row(HistoryRow(it))
+        self.list.addWidget(card)
+        self.list.addStretch()
+
+
+class HistoryRow(QWidget):
+    def __init__(self, item):
+        super().__init__()
+        self.text = item["text"]
+        self.setCursor(Qt.PointingHandCursor)
+        self.setToolTip("Copier")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(20, 12, 20, 12)
+        lay.setSpacing(16)
+        t = datetime.fromisoformat(item["t"])
+        when = t.strftime("%H:%M") if t.date() == datetime.now().date() else t.strftime("%d/%m %H:%M")
+        stamp = label(when, "mono")
+        stamp.setFixedWidth(88)
+        lay.addWidget(stamp, 0, Qt.AlignTop)
+        body = label(self.text, "", wrap=True)
+        lay.addWidget(body, 1)
+        self.setAttribute(Qt.WA_Hover)
+
+    def mousePressEvent(self, e):
+        pyperclip.copy(self.text)
+        super().mousePressEvent(e)

@@ -1,0 +1,205 @@
+"""Moteur de dictée : enregistrement, transcription locale (faster-whisper), insertion du texte."""
+import re
+import threading
+import time
+
+import keyboard
+import pyperclip
+from PySide6.QtCore import QObject, Signal
+
+from . import audio
+
+SPEECH_LEVEL = 0.38       # niveau (0..1, échelle -60..0 dB) au-dessus duquel on considère que tu parles
+SILENCE_SECONDS = 1.4     # silence après la parole qui referme l'écoute
+NO_SPEECH_SECONDS = 8.0   # rien dit du tout : on referme
+MAX_SECONDS = 180.0
+BILINGUAL_PRIMER = "Salut, on push le commit puis on ouvre une pull request sur GitHub. Okay, let's go."
+
+FILLERS = re.compile(r"\b(euh+|hum+|heu+|um+|uh+|erm+)\b[,.]?\s*", re.IGNORECASE)
+
+
+def clean_text(text):
+    text = FILLERS.sub("", text)
+    text = re.sub(r"\s{2,}", " ", text).strip()
+    return text[:1].upper() + text[1:] if text else text
+
+
+def apply_corrections(text, pairs):
+    """Remplace chaque « mal écrit » par sa version correcte : mots entiers, sans tenir compte de la casse.
+    Les entrées les plus longues passent en premier ; les espaces acceptent plusieurs blancs."""
+    for src, dst in sorted(pairs, key=lambda p: -len(p[0])):
+        src = src.strip()
+        if not src:
+            continue
+        pattern = re.compile(r"(?<!\w)" + re.escape(src).replace(r"\ ", r"\s+") + r"(?!\w)", re.IGNORECASE)
+        text = pattern.sub(lambda m, d=dst: d, text)
+    return text
+
+
+class Engine(QObject):
+    # état : loading | ready | recording | working | error
+    state = Signal(str, str)
+    result = Signal(str, float, int)     # texte, secondes de traitement, nombre de mots
+    model_ready = Signal(str)            # "GPU" ou "CPU"
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.model = None
+        self.model_name = None
+        self.compute = ""
+        self.mic = None
+        self.recording = False
+        self.busy = False
+        self.source = "hotkey"
+        self.started_at = 0.0
+        self._lock = threading.Lock()
+
+    @property
+    def level(self):
+        return self.mic.level if self.mic else 0.0
+
+    @property
+    def elapsed(self):
+        return time.time() - self.started_at if self.recording else 0.0
+
+    # --- modèle
+    def load_model(self):
+        name = self.cfg["model"]
+        self.state.emit("loading", "Chargement du modèle (le premier lancement le télécharge)")
+        try:
+            from faster_whisper import WhisperModel
+
+            try:
+                self.model = WhisperModel(name, device="cuda", compute_type="float16")
+                self.compute = "GPU"
+            except Exception:
+                self.model = WhisperModel(name, device="cpu", compute_type="int8")
+                self.compute = "CPU"
+            self.model_name = name
+            self.model_ready.emit(self.compute)
+            self.state.emit("ready", "Prêt")
+        except Exception as e:
+            self.state.emit("error", f"Modèle indisponible : {e}")
+
+    # --- enregistrement
+    def start(self, source="hotkey"):
+        with self._lock:
+            if self.recording or self.busy or self.model is None:
+                return
+            self.source = source
+            mic = audio.MicStream(self.cfg["input_device"], keep=True)
+            try:
+                mic.start()
+            except Exception as e:
+                self.state.emit("error", f"Micro indisponible : {e}")
+                return
+            self.mic = mic
+            self.started_at = time.time()
+            self.recording = True
+        if self.cfg["beeps"]:
+            audio.play_tone(880, self.cfg["output_device"])
+        self.state.emit("recording", "Écoute")
+        threading.Thread(target=self._watch_silence, daemon=True).start()
+
+    def _watch_silence(self):
+        """Ferme l'écoute après un silence (mode un appui), ou après une durée maximale."""
+        auto = self.cfg["auto_stop"] and self.cfg["mode"] == "toggle" and self.source == "hotkey"
+        heard, quiet_since, begin = False, None, time.time()
+        while self.recording:
+            time.sleep(0.05)
+            now = time.time()
+            if self.level > SPEECH_LEVEL:
+                heard, quiet_since = True, None
+            elif heard and quiet_since is None:
+                quiet_since = now
+            if now - begin > MAX_SECONDS:
+                break
+            if auto and heard and quiet_since and now - quiet_since > SILENCE_SECONDS:
+                break
+            if auto and not heard and now - begin > NO_SPEECH_SECONDS:
+                break
+        self.stop()
+
+    def stop(self):
+        with self._lock:
+            if not self.recording:
+                return
+            self.recording = False
+            samples = self.mic.stop()
+        if self.cfg["beeps"]:
+            audio.play_tone(560, self.cfg["output_device"])
+        if samples.size < audio.SAMPLE_RATE * 0.4:
+            self.state.emit("ready", "Trop court, ignoré")
+            return
+        self.busy = True
+        self.state.emit("working", "Transcription")
+        threading.Thread(target=self._transcribe, args=(samples, self.source), daemon=True).start()
+
+    def toggle(self, source="hotkey"):
+        if self.recording:
+            self.stop()
+        else:
+            self.start(source)
+
+    # --- transcription
+    def _transcribe(self, samples, source):
+        t0 = time.time()
+        try:
+            setting = self.cfg["language"]
+            vocab = self.cfg["vocabulary"].strip().replace("\n", ", ")
+            if setting == "fr+en":
+                lang = self._pick_language(samples)
+                # une phrase d'amorce mêlant les deux langues : le modèle garde les termes anglais en anglais
+                prompt = f"{BILINGUAL_PRIMER} {vocab}".strip() if lang == "fr" else vocab
+            else:
+                lang = None if setting == "auto" else setting
+                prompt = vocab
+            segments, _ = self.model.transcribe(
+                samples, language=lang, beam_size=5, vad_filter=True, condition_on_previous_text=False,
+                initial_prompt=prompt or None)
+            text = " ".join(s.text.strip() for s in segments).strip()
+            if self.cfg["clean_fillers"]:
+                text = clean_text(text)
+            text = apply_corrections(text, self.cfg["corrections"])
+            seconds = time.time() - t0
+            if not text:
+                self.state.emit("ready", "Rien entendu")
+                return
+            self._deliver(text, source)
+            self.result.emit(text, seconds, len(text.split()))
+            self.state.emit("ready", "Texte inséré" if source == "hotkey" else "Copié dans le presse-papiers")
+        except Exception as e:
+            self.state.emit("error", f"Erreur de transcription : {e}")
+        finally:
+            self.busy = False
+
+    def _pick_language(self, samples):
+        """Français ou anglais, avec un biais vers le français : une phrase française contenant
+        des mots anglais reste française, seule une phrase clairement anglaise passe en anglais."""
+        try:
+            _, _, probs = self.model.detect_language(samples, vad_filter=True)
+            p = dict(probs)
+            fr, en = p.get("fr", 0.0), p.get("en", 0.0)
+            return "en" if en > 0.5 and en > fr * 1.5 else "fr"
+        except Exception:
+            return "fr"
+
+    def _deliver(self, text, source):
+        """Colle le texte dans l'application active (raccourci) ou le copie seulement (bouton de la fenêtre)."""
+        if source != "hotkey":
+            pyperclip.copy(text)
+            return
+        try:
+            previous = pyperclip.paste()
+        except Exception:
+            previous = None
+        pyperclip.copy(text)
+        time.sleep(0.05)
+        keyboard.send("ctrl+v")
+        time.sleep(0.3)
+        if previous is not None:
+            try:
+                pyperclip.copy(previous)
+            except Exception:
+                pass

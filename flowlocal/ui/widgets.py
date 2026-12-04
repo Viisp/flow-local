@@ -1,0 +1,336 @@
+"""Composants maison : carte, ligne de réglage, interrupteur, contrôle segmenté, touches, vumètre."""
+from PySide6.QtCore import Property, QEasingCurve, QPointF, QPropertyAnimation, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFrame, QHBoxLayout, QLabel,
+                               QPushButton, QSizePolicy, QVBoxLayout, QWidget)
+
+from . import icons
+from .theme import C
+
+
+def mono_font(px):
+    f = QFont()
+    f.setFamilies(["Cascadia Mono", "Consolas"])
+    f.setPixelSize(px)
+    return f
+
+
+def label(text, name="", wrap=False):
+    lb = QLabel(text)
+    if name:
+        lb.setObjectName(name)
+    lb.setWordWrap(wrap)
+    return lb
+
+
+class Card(QFrame):
+    """Carte : lignes séparées par des filets, ou contenu libre."""
+
+    def __init__(self, padding=0):
+        super().__init__()
+        self.setObjectName("card")
+        self.box = QVBoxLayout(self)
+        self.box.setContentsMargins(padding, padding, padding, padding)
+        self.box.setSpacing(0)
+
+    def add_row(self, row):
+        if self.box.count():
+            div = QFrame()
+            div.setObjectName("divider")
+            div.setFixedHeight(1)
+            self.box.addWidget(div)
+        self.box.addWidget(row)
+
+
+class Row(QWidget):
+    """Titre + description à gauche, contrôle à droite. Hauteur minimale 64."""
+
+    def __init__(self, title, desc="", control=None, vertical=False):
+        super().__init__()
+        self.setMinimumHeight(64)
+        outer = QVBoxLayout(self) if vertical else QHBoxLayout(self)
+        outer.setContentsMargins(20, 12, 20, 12)
+        outer.setSpacing(12)
+        texts = QVBoxLayout()
+        texts.setSpacing(2)
+        texts.addWidget(label(title, "h2"))
+        if desc:
+            texts.addWidget(label(desc, "faint", wrap=True))
+        outer.addLayout(texts, 1)
+        if control is not None:
+            if vertical:
+                outer.addWidget(control)
+            else:
+                outer.addWidget(control, 0, Qt.AlignRight | Qt.AlignVCenter)
+
+
+class Toggle(QAbstractButton):
+    def __init__(self, checked=False):
+        super().__init__()
+        self.setCheckable(True)
+        self.setChecked(checked)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(40, 24)
+        self._x = 1.0 if checked else 0.0
+        self._anim = QPropertyAnimation(self, b"knob", self)
+        self._anim.setDuration(160)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.toggled.connect(self._slide)
+
+    def _slide(self, on):
+        self._anim.stop()
+        self._anim.setStartValue(self._x)
+        self._anim.setEndValue(1.0 if on else 0.0)
+        self._anim.start()
+
+    def _get(self):
+        return self._x
+
+    def _set(self, v):
+        self._x = v
+        self.update()
+
+    knob = Property(float, _get, _set)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        track = QRectF(0.5, 0.5, self.width() - 1, self.height() - 1)
+        on = QColor(C.t1)
+        off = QColor(C.raised)
+        mix = QColor(int(off.red() + (on.red() - off.red()) * self._x),
+                     int(off.green() + (on.green() - off.green()) * self._x),
+                     int(off.blue() + (on.blue() - off.blue()) * self._x))
+        p.setBrush(mix)
+        p.setPen(QPen(QColor(C.t2) if self.hasFocus() else QColor(C.line2), 1))
+        p.drawRoundedRect(track, 12, 12)
+        d = 16
+        x = 4 + (self.width() - d - 8) * self._x
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(C.on_accent) if self._x > 0.5 else QColor(C.t2))
+        p.drawEllipse(QRectF(x, (self.height() - d) / 2, d, d))
+
+
+class Segmented(QFrame):
+    changed = Signal(str)
+
+    def __init__(self, options, value):
+        super().__init__()
+        self.setObjectName("seg")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(3, 3, 3, 3)
+        lay.setSpacing(2)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons = {}
+        for key, text in options:
+            b = QPushButton(text)
+            b.setObjectName("segbtn")
+            b.setCheckable(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setChecked(key == value)
+            b.clicked.connect(lambda _=False, k=key: self.changed.emit(k))
+            self.group.addButton(b)
+            lay.addWidget(b)
+            self.buttons[key] = b
+
+    def set_value(self, key):
+        """Sélectionne une option ; si la valeur est personnalisée, aucune option n'est cochée."""
+        self.group.setExclusive(False)
+        for k, b in self.buttons.items():
+            b.setChecked(k == key)
+        self.group.setExclusive(True)
+
+
+class Select(QComboBox):
+    def __init__(self, items, value=None):
+        super().__init__()
+        self.setCursor(Qt.PointingHandCursor)
+        self.setMaxVisibleItems(10)
+        self.setFixedWidth(300)
+        self.view().setMinimumWidth(460)
+        for text, data in items:
+            self.addItem(text, data)
+        if value is not None:
+            self.set_data(value)
+        self._chev = icons.pixmap("chevron", C.t2, 16)
+
+    def set_data(self, data):
+        i = self.findData(data)
+        self.setCurrentIndex(i if i >= 0 else 0)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.drawPixmap(self.width() - 28, (self.height() - 16) // 2, self._chev)
+
+
+class KeyCaps(QWidget):
+    """Les touches du raccourci dessinées comme des touches de clavier."""
+
+    def __init__(self, keys=(), px=13, height=32):
+        super().__init__()
+        self.keys = list(keys)
+        self.px = px
+        self.cap_h = height
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+
+    def set_keys(self, keys):
+        self.keys = list(keys)
+        self.updateGeometry()
+        self.update()
+
+    def _widths(self):
+        fm = QFontMetrics(mono_font(self.px))
+        return [max(self.cap_h, fm.horizontalAdvance(k) + 24) for k in self.keys]
+
+    def sizeHint(self):
+        w = sum(self._widths()) + 8 * max(0, len(self.keys) - 1)
+        return QSize(w + 2, self.cap_h + 4)
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setFont(mono_font(self.px))
+        x = 1.0
+        for k, w in zip(self.keys, self._widths()):
+            body = QRectF(x, 0.5, w, self.cap_h)
+            p.setPen(Qt.NoPen)
+            p.setBrush(QColor("#0a0a0a"))
+            p.drawRoundedRect(body.translated(0, 3), 8, 8)
+            p.setBrush(QColor(C.raised))
+            p.setPen(QPen(QColor(C.line2), 1))
+            p.drawRoundedRect(body, 8, 8)
+            p.setPen(QColor(C.t1))
+            p.drawText(body, Qt.AlignCenter, k)
+            x += w + 8
+
+
+class LevelMeter(QWidget):
+    """Vumètre à graduations : niveau réel du micro."""
+
+    def __init__(self, ticks=36):
+        super().__init__()
+        self.ticks = ticks
+        self.level = 0.0
+        self.setFixedHeight(16)
+        self.setMinimumWidth(240)
+
+    def set_level(self, v):
+        if abs(v - self.level) > 0.004:
+            self.level = v
+            self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        n = self.ticks
+        gap = 3
+        w = (self.width() - gap * (n - 1)) / n
+        p.setPen(Qt.NoPen)
+        for i in range(n):
+            lit = (i + 1) / n <= self.level
+            if lit:
+                p.setBrush(QColor(C.accent) if i >= n - 3 else QColor(C.t1))
+            else:
+                p.setBrush(QColor(C.line2))
+            p.drawRoundedRect(QRectF(i * (w + gap), 0, w, self.height()), 1.5, 1.5)
+
+
+class StatusDot(QWidget):
+    COLORS = {"ready": C.t1, "recording": C.accent, "working": C.t2, "loading": C.t3, "error": C.accent}
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedSize(10, 10)
+        self.state = "loading"
+
+    def set_state(self, s):
+        self.state = s
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(self.COLORS.get(self.state, C.t3)))
+        p.drawEllipse(QRectF(1, 1, 8, 8))
+
+
+class CorrectionsEditor(QWidget):
+    """Liste de paires « ce que le modèle écrit » -> « ce que tu veux »."""
+    changed = Signal(list)
+
+    def __init__(self, pairs):
+        super().__init__()
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(12)
+        self.rows_lay = QVBoxLayout()
+        self.rows_lay.setSpacing(8)
+        outer.addLayout(self.rows_lay)
+        for a, b in pairs:
+            self._add(a, b, emit=False)
+        if not pairs:
+            self._add("", "", emit=False)
+        add = button("Ajouter une correction", "secondary", "plus")
+        add.clicked.connect(lambda: self._add("", ""))
+        outer.addWidget(add, 0, Qt.AlignLeft)
+
+    def _add(self, src, dst, emit=True):
+        from PySide6.QtWidgets import QLineEdit
+
+        row = QWidget()
+        lay = QHBoxLayout(row)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
+        a, b = QLineEdit(src), QLineEdit(dst)
+        first = self.rows_lay.count() == 0
+        a.setPlaceholderText("pi side six" if first else "Ce que le modèle écrit")
+        b.setPlaceholderText("PySide6" if first else "Ce que tu veux")
+        arrow = QLabel()
+        arrow.setPixmap(icons.pixmap("arrow", C.t3, 16))
+        arrow.setFixedWidth(16)
+        rm = button("", "ghost", "trash")
+        rm.setFixedSize(36, 36)
+        rm.setStyleSheet("padding: 0;")
+        rm.setToolTip("Supprimer")
+        for w in (a, b):
+            w.textChanged.connect(self._emit)
+        rm.clicked.connect(lambda: self._remove(row))
+        lay.addWidget(a, 1)
+        lay.addWidget(arrow)
+        lay.addWidget(b, 1)
+        lay.addWidget(rm)
+        row.fields = (a, b)
+        self.rows_lay.addWidget(row)
+        if emit:
+            a.setFocus()
+
+    def _remove(self, row):
+        self.rows_lay.removeWidget(row)
+        row.deleteLater()
+        if self.rows_lay.count() == 0:
+            self._add("", "", emit=False)
+        self._emit()
+
+    def _emit(self, *_):
+        pairs = []
+        for i in range(self.rows_lay.count()):
+            w = self.rows_lay.itemAt(i).widget()
+            if w is None or not hasattr(w, "fields"):
+                continue
+            a, b = w.fields[0].text().strip(), w.fields[1].text().strip()
+            if a:
+                pairs.append([a, b])
+        self.changed.emit(pairs)
+
+
+def button(text, kind="secondary", icon_name=None, icon_color=None):
+    b = QPushButton(text)
+    b.setObjectName(kind)
+    b.setCursor(Qt.PointingHandCursor)
+    if icon_name:
+        b.setIcon(icons.icon(icon_name, icon_color or C.t2))
+        b.setIconSize(QSize(16, 16))
+    return b

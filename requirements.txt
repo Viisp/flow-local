@@ -1,0 +1,10 @@
+faster-whisper
+sounddevice
+numpy
+keyboard
+pyperclip
+PySide6-Essentials
+pillow
+# GPU NVIDIA (CUDA 12) : facultatif, sans elles l'app tourne sur le processeur
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*
