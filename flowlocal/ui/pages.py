@@ -399,7 +399,7 @@ class ModelPage(QWidget):
         self.voice = Toggle(cfg["voice_commands"])
         self.voice.toggled.connect(lambda v: cfg.set("voice_commands", v))
         card.add_row(Row("Commandes vocales", "Dire « virgule », « point d'interrogation », « deux points », « à la ligne », "
-                         "« nouveau paragraphe », « ouvre la parenthèse » ou « ouvre les guillemets » écrit le signe correspondant", self.voice))
+                         "« nouveau paragraphe », « ouvre les guillemets », « tiret » ou « trait d'union » écrit le signe correspondant", self.voice))
 
         self.vocab = QPlainTextEdit(cfg["vocabulary"])
         self.vocab.setPlaceholderText("Prénoms, marques, termes métier, séparés par des virgules")

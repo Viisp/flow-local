@@ -10,7 +10,7 @@ La transcription tourne sur ton PC avec [faster-whisper](https://github.com/SYST
 - Fermeture automatique au silence
 - Choix du micro et de la sortie audio, vumètre en direct
 - Français + anglais : français avec des mots anglais, ou phrase entière en anglais
-- Commandes vocales : « virgule », « point d'interrogation », « à la ligne », « nouveau paragraphe »...
+- Commandes vocales : « virgule », « point d'interrogation », « à la ligne », « ouvre les guillemets », « tiret », « trait d'union »...
 - Vocabulaire (aide le modèle) et dictionnaire de corrections (remplacement exact après transcription)
 - Historique local, icône dans la zone de notification, lancement au démarrage de Windows
 
@@ -47,4 +47,5 @@ tests/                  captures d'écran et test de bout en bout
 ## Raccourcis
 
 `tools\make_shortcuts.ps1` crée les raccourcis du bureau et du menu Démarrer avec l'identité de l'app, pour que le bouton épinglé et la fenêtre en cours ne forment qu'une seule icône dans la barre des tâches.
+
 

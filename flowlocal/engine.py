@@ -42,6 +42,12 @@ VOICE_COMMANDS = [
     (r"ferm(?:e|ez|er)\s+(?:la\s+)?parenth[èe]se", ")", "before"),
     (r"ouvr(?:e|ez|ir)\s+(?:les\s+|des\s+)?guillemets", "«", "after"),
     (r"ferm(?:e|ez|er)\s+(?:les\s+|des\s+)?guillemets", "»", "before"),
+    # tirets : « tiret » = tiret de phrase ou de liste (espacé), « trait d'union » = colle deux mots,
+    # « tiret long » = tiret cadratin, « tiret bas » = underscore (code)
+    (r"tiret\s+(?:long|cadratin)", "—", "both"),
+    (r"tiret\s+(?:du\s+)?(?:bas|six|6)|underscore", "_", "both"),
+    (r"trait\s+d['’]\s*union", "h", "both"),
+    (r"tiret", "-", "both"),
 ]
 _S, _E = "", ""  # balises provisoires autour d'un signe inséré
 _PUNCT = r"[\s,.;:!?]*"      # ponctuation que Whisper a pu ajouter autour de la commande
@@ -68,6 +74,11 @@ def apply_voice_commands(text):
     text = re.sub(r"\s*" + _S + r"»" + _E + r"\s*", " » ", text)
     text = re.sub(r"([»)])\s+([,.])", r"\1\2", text)  # « fou », et non « fou » ,
     text = re.sub(r"[ \t]*" + _S + r"(\n+)" + _E + r"\s*", r"\1", text)
+    text = re.sub(r"\s*" + _S + r"h" + _E + r"\s*", "-", text)
+    text = re.sub(r"\s*" + _S + r"_" + _E + r"\s*", "_", text)
+    text = re.sub(r"(^|\n)[ \t]*" + _S + r"-" + _E + r"\s*", r"\1- ", text)
+    text = re.sub(r"\s*" + _S + r"-" + _E + r"\s*", " - ", text)
+    text = re.sub(r"\s*" + _S + r"—" + _E + r"\s*", " — ", text)
     text = re.sub(r"[ \t]{2,}", " ", text)
     text = re.sub(r" *\n *", "\n", text)
     return text.strip()
