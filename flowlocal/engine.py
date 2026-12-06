@@ -5,6 +5,7 @@ import time
 from pathlib import Path
 
 import keyboard
+import numpy as np
 import pyperclip
 from PySide6.QtCore import QObject, Signal
 
@@ -110,6 +111,8 @@ class Engine(QObject):
         super().__init__()
         self.cfg = cfg
         self.model = None
+        self.lang_model = None
+        self._device = ("cpu", "int8")
         self.model_name = None
         self.compute = ""
         self.mic = None
@@ -176,15 +179,40 @@ class Engine(QObject):
             self.state.emit("loading", "Chargement du modèle")
             try:
                 self.model = WhisperModel(path, device="cuda", compute_type="float16")
-                self.compute = "GPU"
+                self.compute, self._device = "GPU", ("cuda", "float16")
             except Exception:
                 self.model = WhisperModel(path, device="cpu", compute_type="int8")
-                self.compute = "CPU"
+                self.compute, self._device = "CPU", ("cpu", "int8")
             self.model_name = name
+
+            # Petit modèle réservé à la détection de langue : 0,11 s contre 0,73 s avec le grand modèle,
+            # pour le même résultat (mesuré). Sans lui on retombe sur le grand modèle.
+            try:
+                self.lang_model = WhisperModel(self._model_path("tiny"), device=self._device[0],
+                                               compute_type=self._device[1])
+            except Exception:
+                self.lang_model = None
+
+            self.state.emit("loading", "Préparation du modèle")
+            self._warm_up()
             self.model_ready.emit(self.compute)
             self.state.emit("ready", "Prêt")
         except Exception as e:
             self.state.emit("error", f"Modèle indisponible : {e}")
+
+    def _warm_up(self):
+        """La toute première inférence est ~5 fois plus lente (4,9 s contre 1,0 s mesurés) : on la fait ici,
+        avant d'annoncer « Prêt », sur un bruit léger (sans filtre de voix, qui ignorerait du silence)."""
+        noise = (np.random.default_rng(0).standard_normal(audio.SAMPLE_RATE * 2) * 0.01).astype("float32")
+        try:
+            for _ in range(2):
+                segments, _ = self.model.transcribe(noise, language="fr", beam_size=5, vad_filter=False,
+                                                    condition_on_previous_text=False)
+                list(segments)
+                if self.lang_model is not None:
+                    self.lang_model.detect_language(noise)
+        except Exception:
+            pass
 
     # --- enregistrement
     def start(self, source="hotkey"):
@@ -285,7 +313,8 @@ class Engine(QObject):
         """Français ou anglais, avec un biais vers le français : une phrase française contenant
         des mots anglais reste française, seule une phrase clairement anglaise passe en anglais."""
         try:
-            _, _, probs = self.model.detect_language(samples, vad_filter=True)
+            detector = self.lang_model or self.model
+            _, _, probs = detector.detect_language(samples, vad_filter=True)
             p = dict(probs)
             fr, en = p.get("fr", 0.0), p.get("en", 0.0)
             return "en" if en > 0.5 and en > fr * 1.5 else "fr"
@@ -302,9 +331,9 @@ class Engine(QObject):
         except Exception:
             previous = None
         pyperclip.copy(text)
-        time.sleep(0.05)
+        time.sleep(0.03)
         keyboard.send("ctrl+v")
-        time.sleep(0.3)
+        time.sleep(0.18)  # laisse le temps à l'application de lire le presse-papiers avant de le restaurer
         if previous is not None:
             try:
                 pyperclip.copy(previous)
