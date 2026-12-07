@@ -470,14 +470,6 @@ class ModelPage(QWidget):
         card.add_row(Row("Corrections", "Remplace automatiquement un mot mal écrit par le bon, après la transcription. "
                          "Sans limite de taille, sans tenir compte des majuscules.", self.corr, vertical=True))
 
-        self.auto = Toggle(system.autostart_enabled())
-        self.auto.toggled.connect(self.on_autostart)
-        card.add_row(Row("Lancer au démarrage de Windows", "L'app démarre réduite dans la zone de notification", self.auto))
-
-        upd = Toggle(cfg["auto_update"])
-        upd.toggled.connect(lambda v: cfg.set("auto_update", v))
-        card.add_row(Row("Mettre à jour automatiquement",
-                         f"Activé : s'installe tout seul. Désactivé : Flow Local demande d'abord. Version {VERSION}", upd))
         lay.addWidget(card)
         lay.addStretch()
 
@@ -494,6 +486,44 @@ class ModelPage(QWidget):
         self.cfg.set("model", name)
         self.hw.setText("Chargement…")
         self.reload_model()
+
+
+class SettingsPage(QWidget):
+    """Réglages généraux de l'app : démarrage avec Windows et mises à jour."""
+
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        w, lay = page_shell("Réglages", "Le démarrage avec Windows et les mises à jour de Flow Local.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(w)
+        outer.addWidget(scroll)
+
+        lay.addWidget(label("Windows", "h2"))
+        card = Card()
+        self.auto = Toggle(system.autostart_enabled())
+        self.auto.toggled.connect(self.on_autostart)
+        card.add_row(Row("Lancer au démarrage de Windows", "L'app démarre réduite dans la zone de notification", self.auto))
+        lay.addWidget(card)
+        lay.addSpacing(8)
+
+        lay.addWidget(label("Mises à jour", "h2"))
+        card2 = Card()
+        self.upd = Toggle(cfg["auto_update"])
+        self.upd.toggled.connect(lambda v: cfg.set("auto_update", v))
+        card2.add_row(Row("Mettre à jour automatiquement",
+                          "Activé : la nouvelle version s'installe toute seule, jamais pendant une dictée. "
+                          "Désactivé : Flow Local demande d'abord", self.upd))
+        card2.add_row(Row("Version installée", "Flow Local regarde au démarrage s'il en existe une plus récente",
+                          label(VERSION, "mono")))
+        lay.addWidget(card2)
+        lay.addStretch()
+
+    def sync(self):
+        self.upd.set_checked(self.cfg["auto_update"])
 
     def on_autostart(self, on):
         import sys

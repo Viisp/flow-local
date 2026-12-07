@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QP
 from .. import system
 from ..config import ASSETS
 from . import icons
-from .pages import AudioPage, HistoryPage, HomePage, ModelPage, ShortcutsPage
+from .pages import AudioPage, HistoryPage, HomePage, ModelPage, SettingsPage, ShortcutsPage
 from .theme import C
 from .widgets import label
 
@@ -58,9 +58,10 @@ class MainWindow(QMainWindow):
         self.model = ModelPage(engine, cfg, reload_model)
         self.history_page = HistoryPage(history)
         self.shortcuts = ShortcutsPage(cfg, capture)
+        self.settings = SettingsPage(cfg)
         pages = [("Dictée", "mic", self.home), ("Raccourcis", "keyboard", self.shortcuts),
                  ("Audio", "volume", self.audio), ("Modèle", "cpu", self.model),
-                 ("Historique", "clock", self.history_page)]
+                 ("Historique", "clock", self.history_page), ("Réglages", "settings", self.settings)]
 
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
@@ -85,7 +86,7 @@ class MainWindow(QMainWindow):
 
     def sync_settings(self):
         """Réaffiche les réglages après un changement fait dans le panneau de réglages rapides."""
-        for page in (self.shortcuts, self.audio, self.model):
+        for page in (self.shortcuts, self.audio, self.model, self.settings):
             page.sync()
 
     def go(self, index):
