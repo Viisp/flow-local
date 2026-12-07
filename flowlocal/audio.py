@@ -1,6 +1,7 @@
 """Micro, sortie audio et niveau sonore (WASAPI sous Windows : noms complets, conversion automatique)."""
 import math
 import threading
+import time
 import wave
 
 import numpy as np
@@ -18,8 +19,28 @@ def _api_index():
     return sd.default.hostapi
 
 
+_open = {"streams": 0, "cue_until": 0.0}
+_pa_lock = threading.Lock()
+
+
+def refresh():
+    """PortAudio lit la liste des périphériques une seule fois, à son démarrage : un micro branché après
+    le lancement (ou prêt après lui, au démarrage de Windows) restait invisible. On la relit, mais
+    seulement quand aucun flux n'est ouvert, sinon il serait coupé."""
+    with _pa_lock:
+        if _open["streams"] or time.time() < _open["cue_until"]:
+            return False
+        try:
+            sd._terminate()
+            sd._initialize()
+            return True
+        except Exception:
+            return False
+
+
 def list_devices(kind):
-    """Noms des périphériques d'entrée ('in') ou de sortie ('out')."""
+    """Noms des périphériques d'entrée ('in') ou de sortie ('out'), liste relue à chaque fois."""
+    refresh()
     key = "max_input_channels" if kind == "in" else "max_output_channels"
     api = _api_index()
     names = []
@@ -32,11 +53,15 @@ def list_devices(kind):
 def resolve(name, kind):
     """Index PortAudio du périphérique. '' ou introuvable = défaut Windows."""
     key = "max_input_channels" if kind == "in" else "max_output_channels"
-    api = _api_index()
     if name:
-        for i, d in enumerate(sd.query_devices()):
-            if d["hostapi"] == api and d["name"] == name and d[key] > 0:
-                return i
+        for attempt in range(2):
+            api = _api_index()
+            for i, d in enumerate(sd.query_devices()):
+                if d["hostapi"] == api and d["name"] == name and d[key] > 0:
+                    return i
+            if attempt or not refresh():     # introuvable : peut-être branché depuis, on relit la liste une fois
+                break
+    api = _api_index()
     default = sd.query_hostapis(api)["default_input_device" if kind == "in" else "default_output_device"]
     return default if default >= 0 else None
 
@@ -82,6 +107,8 @@ class MicStream:
             self.stream = sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", device=idx,
                                          callback=self._callback, blocksize=512)
         self.stream.start()
+        with _pa_lock:
+            _open["streams"] += 1
 
     def stop(self):
         """Arrête le flux et renvoie l'audio capturé (si keep)."""
@@ -93,6 +120,8 @@ class MicStream:
                 except Exception:
                     pass
                 self.stream = None
+                with _pa_lock:
+                    _open["streams"] = max(0, _open["streams"] - 1)
         self.level = 0.0
         if self.keep and self.chunks:
             return np.concatenate(self.chunks)
@@ -122,6 +151,7 @@ def _play(name, device_name, volume):
     stereo = np.column_stack([data * volume, data * volume])  # certains périphériques (Sonar, 7.1) refusent le mono
     wasapi = "WASAPI" in sd.query_hostapis(info["hostapi"])["name"]
     # auto_convert : Windows adapte le nombre de canaux et la fréquence au périphérique
+    _open["cue_until"] = time.time() + len(stereo) / out_sr + 0.5   # pas de relecture des périphériques pendant le son
     sd.play(stereo, out_sr, device=idx, extra_settings=sd.WasapiSettings(auto_convert=True) if wasapi else None)
 
 

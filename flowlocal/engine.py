@@ -9,7 +9,7 @@ import numpy as np
 import pyperclip
 from PySide6.QtCore import QObject, Signal
 
-from . import audio
+from . import audio, clipboard
 
 SPEECH_LEVEL = 0.38       # niveau (0..1, échelle -60..0 dB) au-dessus duquel on considère que tu parles
 NO_SPEECH_SECONDS = 8.0   # rien dit du tout : on referme
@@ -351,16 +351,21 @@ class Engine(QObject):
         if source != "hotkey":
             pyperclip.copy(text)
             return
-        try:
-            previous = pyperclip.paste()
-        except Exception:
-            previous = None
+        saved = clipboard.snapshot()     # tout ce qui était copié : texte, image, fichiers...
+        previous = None
+        if saved is None:                # copie impossible ou trop lourde : on garde au moins le texte
+            try:
+                previous = pyperclip.paste()
+            except Exception:
+                previous = None
         pyperclip.copy(text)
         time.sleep(0.03)
         keyboard.send("ctrl+v")
-        time.sleep(0.18)  # laisse le temps à l'application de lire le presse-papiers avant de le restaurer
-        if previous is not None:
-            try:
+        time.sleep(0.5)  # laisse le temps à l'application (même lente) de lire le presse-papiers avant de le remettre
+        try:
+            if saved is not None:
+                clipboard.restore(saved)
+            elif previous is not None:
                 pyperclip.copy(previous)
-            except Exception:
-                pass
+        except Exception:
+            pass
