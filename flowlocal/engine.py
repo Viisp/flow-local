@@ -194,7 +194,17 @@ class Engine(QObject):
                 self.lang_model = None
 
             self.state.emit("loading", "Préparation du modèle")
-            self._warm_up()
+            if not self._warm_up() and self._device[0] == "cuda":
+                # la carte graphique s'est chargée mais ne sait pas transcrire (pilote, bibliothèques CUDA) :
+                # sans ce repli, l'app afficherait « Prêt » et chaque dictée échouerait
+                self.model = WhisperModel(path, device="cpu", compute_type="int8")
+                self.compute, self._device = "CPU", ("cpu", "int8")
+                try:
+                    self.lang_model = WhisperModel(self._model_path("tiny"), device="cpu", compute_type="int8")
+                except Exception:
+                    self.lang_model = None
+                if not self._warm_up():
+                    raise RuntimeError("le modèle ne transcrit pas, même sur le processeur")
             self.model_ready.emit(self.compute)
             self.state.emit("ready", "Prêt")
         except Exception as e:
@@ -202,17 +212,23 @@ class Engine(QObject):
 
     def _warm_up(self):
         """La toute première inférence est ~5 fois plus lente (4,9 s contre 1,0 s mesurés) : on la fait ici,
-        avant d'annoncer « Prêt », sur un bruit léger (sans filtre de voix, qui ignorerait du silence)."""
+        avant d'annoncer « Prêt », sur un bruit léger (sans filtre de voix, qui ignorerait du silence).
+        Renvoie False si le grand modèle n'arrive pas à transcrire."""
         noise = (np.random.default_rng(0).standard_normal(audio.SAMPLE_RATE * 2) * 0.01).astype("float32")
         try:
             for _ in range(2):
                 segments, _ = self.model.transcribe(noise, language="fr", beam_size=5, vad_filter=False,
                                                     condition_on_previous_text=False)
                 list(segments)
-                if self.lang_model is not None:
-                    self.lang_model.detect_language(noise)
         except Exception:
-            pass
+            return False
+        if self.lang_model is not None:
+            try:
+                for _ in range(2):
+                    self.lang_model.detect_language(noise)
+            except Exception:
+                self.lang_model = None      # le grand modèle détectera la langue lui-même
+        return True
 
     # --- enregistrement
     def start(self, source="hotkey"):
@@ -267,6 +283,15 @@ class Engine(QObject):
         self.busy = True
         self.state.emit("working", "Transcription")
         threading.Thread(target=self._transcribe, args=(samples, self.source), daemon=True).start()
+
+    def cancel(self):
+        """Ferme l'écoute sans rien transcrire (une autre touche a été pressée avec le raccourci)."""
+        with self._lock:
+            if not self.recording:
+                return
+            self.recording = False
+            self.mic.stop()
+        self.state.emit("ready", "Annulé")
 
     def toggle(self, source="hotkey"):
         if self.recording:

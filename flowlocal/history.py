@@ -1,7 +1,6 @@
-import json
 from datetime import datetime
 
-from .config import DATA_DIR
+from .config import DATA_DIR, read_json, write_json
 
 MAX_ITEMS = 300
 
@@ -11,11 +10,8 @@ class History:
 
     def __init__(self):
         self.path = DATA_DIR / "history.json"
-        self.items = []
-        try:
-            self.items = json.loads(self.path.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        items = read_json(self.path, [])
+        self.items = items if isinstance(items, list) else []
 
     def add(self, text, seconds, words):
         self.items.insert(0, {"t": datetime.now().isoformat(timespec="seconds"), "text": text,
@@ -28,10 +24,7 @@ class History:
         self._save()
 
     def _save(self):
-        try:
-            self.path.write_text(json.dumps(self.items, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass
+        write_json(self.path, self.items)
 
     def today(self):
         day = datetime.now().date().isoformat()

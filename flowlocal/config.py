@@ -29,14 +29,38 @@ DEFAULTS = {
 }
 
 
+def read_json(path, default):
+    """Lit un fichier JSON. Un fichier abîmé est mis de côté (.bad.json) au lieu d'être écrasé en silence."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        return default
+    except ValueError:
+        try:
+            os.replace(path, path.with_suffix(".bad.json"))
+        except OSError:
+            pass
+        return default
+
+
+def write_json(path, data, **kw):
+    """Écrit d'abord un fichier à côté puis le met à la place : une coupure en pleine écriture
+    (PC éteint, plantage) laisse l'ancien fichier intact au lieu d'un fichier à moitié écrit."""
+    tmp = path.with_suffix(".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, **kw), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
 class Config:
     def __init__(self):
         self.path = DATA_DIR / "config.json"
         self.data = dict(DEFAULTS)
-        try:
-            self.data.update(json.loads(self.path.read_text(encoding="utf-8")))
-        except Exception:
-            pass
+        saved = read_json(self.path, {})
+        if isinstance(saved, dict):
+            self.data.update(saved)
 
     def __getitem__(self, key):
         return self.data[key]
@@ -46,7 +70,4 @@ class Config:
         self.save()
 
     def save(self):
-        try:
-            self.path.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
-        except OSError:
-            pass
+        write_json(self.path, self.data, indent=2)

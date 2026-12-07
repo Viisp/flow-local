@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QProgressBar
                                QWidget)
 
 from .. import audio, system
-from ..hotkey import key_labels
+from ..hotkey import combo_state, key_labels
 from . import icons
 from .theme import C
 from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlider, Row, SecondsSlider, Segmented,
@@ -282,10 +282,9 @@ class ShortcutsPage(QWidget):
         self.silence_row.setEnabled(c["mode"] == "toggle")
 
     def probe(self):
-        import keyboard
-
         try:
-            down = keyboard.is_pressed(self.cfg["hotkey"])
+            down, foreign = combo_state(self.cfg["hotkey"])
+            down = down and not foreign
         except Exception:
             down = False
         self.probe_dot.set_state("recording" if down else "loading")
