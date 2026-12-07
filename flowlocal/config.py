@@ -26,6 +26,7 @@ DEFAULTS = {
     "corrections": [],           # paires [mal écrit, bien écrit] appliquées après la transcription
     "autostart": False,
     "tray_hint_shown": False,
+    "auto_update": False,        # mise à jour de Flow Local : False = demander « Mettre à jour ? », True = toute seule
 }
 
 

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QProgressBar
 
 from .. import audio, system
 from ..hotkey import combo_state, key_labels
+from ..version import VERSION
 from . import icons
 from .theme import C
 from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlider, Row, SecondsSlider, Segmented,
@@ -472,6 +473,11 @@ class ModelPage(QWidget):
         self.auto = Toggle(system.autostart_enabled())
         self.auto.toggled.connect(self.on_autostart)
         card.add_row(Row("Lancer au démarrage de Windows", "L'app démarre réduite dans la zone de notification", self.auto))
+
+        upd = Toggle(cfg["auto_update"])
+        upd.toggled.connect(lambda v: cfg.set("auto_update", v))
+        card.add_row(Row("Mettre à jour automatiquement",
+                         f"Activé : s'installe tout seul. Désactivé : Flow Local demande d'abord. Version {VERSION}", upd))
         lay.addWidget(card)
         lay.addStretch()
 

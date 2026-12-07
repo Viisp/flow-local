@@ -11,7 +11,8 @@ from PySide6.QtGui import QAction, QFont, QIcon  # noqa: E402
 from PySide6.QtNetwork import QLocalServer, QLocalSocket  # noqa: E402
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon  # noqa: E402
 
-from .config import ASSETS, Config  # noqa: E402
+from . import autoupdate  # noqa: E402
+from .config import ASSETS, DATA_DIR, Config  # noqa: E402
 from .engine import Engine  # noqa: E402
 from .history import History  # noqa: E402
 from .hotkey import HotkeyCapture, HotkeyWatcher  # noqa: E402
@@ -19,6 +20,7 @@ from .ui.pill import Pill  # noqa: E402
 from .ui.quick import QuickSettings  # noqa: E402
 from .ui.theme import QSS  # noqa: E402
 from .ui.window import MainWindow  # noqa: E402
+from .version import VERSION  # noqa: E402
 
 
 SERVER_NAME = "FlowLocal-single-instance"
@@ -136,6 +138,13 @@ def run():
 
     tray.activated.connect(on_tray)
     tray.show()
+
+    # mise à jour de Flow Local : jamais pendant une dictée
+    upd = autoupdate.Updater(
+        "Flow Local", "flow-local", VERSION, auto=lambda: cfg["auto_update"], quit_app=quit_app, data_dir=DATA_DIR,
+        busy=lambda: engine.recording or bool(getattr(engine, "busy", False)),
+        relaunch_args=lambda: "" if win.isVisible() else "--hidden", parent_window=lambda: win if win.isVisible() else None)
+    upd.start()
 
     if "--hidden" not in sys.argv:
         show_window()

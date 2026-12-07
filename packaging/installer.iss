@@ -48,3 +48,12 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Lancer Flow Local maintenant"; Flags: nowait postinstall skipifsilent
+; mise à jour automatique (autoupdate.py) : l'installeur discret rouvre l'app une fois fini
+Filename: "{app}\{#AppExe}"; Parameters: "{param:relaunch|}"; Flags: nowait; Check: IsUpdate
+
+[Code]
+// /update=1 : installation lancée par l'app elle-même (mise à jour automatique)
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
