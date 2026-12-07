@@ -1,82 +1,55 @@
-"""Compose l'icône finale : le tracé vient du logo généré sur Higgsfield (Recraft, vectoriel),
-la tuile est dessinée ici pour avoir des bords parfaits."""
-import sys
+"""Icône « verre » : la tuile vient d'une génération Higgsfield (gpt_image_2_6, déc. 2026), enregistrée dans
+assets/logo-verre-source.png. On repère la tuile orange sur le fond sombre, on la recadre, puis on rend
+transparents les coins avec une forme arrondie (même marge et même arrondi que les anciennes icônes).
+Écrit le logo PNG (1024 px) et l'icône Windows (16 à 256 px)."""
 from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
-from PySide6.QtSvg import QSvgRenderer
 
-HERE = Path(__file__).resolve().parent
-SRC = HERE / "logo-b.svg"
-OUT = 2048
-VERMILION, PAPER = (242, 84, 45), (245, 241, 234)
+ASSETS = Path(__file__).resolve().parent
+SOURCE = ASSETS / "logo-verre-source.png"
+PNG_NAME, ICO_NAME = "logo.png", "icon.ico"
+N = 1024
 
-app = QGuiApplication(sys.argv)
-q = QImage(OUT, OUT, QImage.Format_RGB32)
-q.fill(Qt.white)
-p = QPainter(q)
-QSvgRenderer(str(SRC)).render(p, QRectF(0, 0, OUT, OUT))
-p.end()
-q.save(str(HERE / "_render.png"))
-rgb = np.array(Image.open(HERE / "_render.png").convert("RGB")).astype(int)
 
-orange = (rgb[..., 0] > 200) & (rgb[..., 1] < 140) & (rgb[..., 2] < 110)
-ys, xs = np.where(orange)
-x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
-h = y1 - y0
+def tile_box(img):
+    """Cadre de la tuile : lignes et colonnes où l'orange occupe au moins la moitié de la largeur maximale
+    (écarte le halo et l'ombre sous la tuile)."""
+    a = np.asarray(img).astype(np.int16)
+    orange = (a[..., 0] > 150) & (a[..., 0] - a[..., 2] > 70)
+    cols, rows = orange.sum(axis=0), orange.sum(axis=1)
+    xs = np.nonzero(cols > 0.5 * cols.max())[0]
+    ys = np.nonzero(rows > 0.5 * rows.max())[0]
+    return xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
 
-# silhouette de la tuile ligne par ligne ; au milieu, le côté gauche est droit (le tracé y entre par le bord)
-inside = np.zeros(orange.shape, dtype=bool)
-for y in range(y0, y1):
-    row = np.where(orange[y])[0]
-    if row.size == 0:
-        continue
-    left = x0 if (y0 + 0.3 * h) < y < (y0 + 0.7 * h) else row.min()
-    inside[y, left:row.max() + 1] = True
 
-# on retire une marge fine le long du bord pour ne pas garder l'anti-crénelage extérieur
-inner = np.array(Image.fromarray((inside * 255).astype("uint8")).filter(ImageFilter.MinFilter(7))) > 0
-region_full = rgb[..., 1]
-alpha_full = np.clip((region_full - 84) / 171.0, 0, 1) * inner
-alpha_full = np.where(orange, 0, alpha_full)
-region, alpha = region_full[y0:y1, x0:x1], alpha_full[y0:y1, x0:x1]
+def main():
+    src = Image.open(SOURCE).convert("RGB")
+    x0, y0, x1, y1 = tile_box(src)
+    side = max(x1 - x0, y1 - y0)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    inset = side * 0.012                                     # on rogne un peu le bord sombre de la tuile
+    box = (cx - side / 2 + inset, cy - side / 2 + inset, cx + side / 2 - inset, cy + side / 2 - inset)
+    margin = int(N * 0.04)
+    inner = N - 2 * margin
+    tile = src.resize((inner, inner), Image.LANCZOS, box=box)
 
-gy, gx = np.where(alpha > 0.1)
-gx0, gx1, gy0, gy1 = gx.min(), gx.max() + 1, gy.min(), gy.max() + 1
-col = np.where(alpha[:, gx0 + 2] > 0.5)[0]
-thick = col.max() - col.min() + 1
-cap_y = (col.min() + col.max()) / 2
+    k = 4                                                    # masque dessiné en grand puis réduit : bords lisses
+    mask = Image.new("L", (inner * k, inner * k), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, inner * k - 1, inner * k - 1], radius=int(N * 0.215 * k), fill=255)
+    mask = mask.resize((inner, inner), Image.LANCZOS)
 
-# bout gauche arrondi : on efface le premier demi-cercle coupé net et on le redessine rond
-alpha = alpha[:, gx0:gx1]
-r = thick // 2
-alpha[:, :r + 2] = 0
-glyph = Image.fromarray((alpha * 255).astype("uint8"))
-d = ImageDraw.Draw(glyph)
-d.ellipse([0, cap_y - r, 2 * r, cap_y + r], fill=255)
-glyph = glyph.crop((0, gy0 - 2, gx1 - gx0 + 2, gy1 + 2))
-gl = np.array(glyph)
+    out = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    piece = tile.convert("RGBA")
+    piece.putalpha(mask)
+    out.alpha_composite(piece, (margin, margin))
 
-# tuile parfaite + glyphe centré
-SS = 2
-tile = Image.new("RGBA", (OUT, OUT), (0, 0, 0, 0))
-mask_tile = Image.new("L", (OUT * SS // SS, OUT), 0)
-td = ImageDraw.Draw(tile)
-m = int(OUT * 0.04)
-td.rounded_rectangle([m, m, OUT - m, OUT - m], radius=int(OUT * 0.215), fill=VERMILION + (255,))
+    out.save(ASSETS / PNG_NAME)
+    small = out.filter(ImageFilter.UnsharpMask(radius=1, percent=40, threshold=2))
+    small.save(ASSETS / ICO_NAME, sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+    print("icône écrite :", ASSETS / PNG_NAME, ASSETS / ICO_NAME)
 
-target_w = OUT * 0.60
-s = target_w / glyph.width
-g2 = glyph.resize((int(glyph.width * s), int(glyph.height * s)), Image.LANCZOS)
-colored = Image.new("RGBA", g2.size, PAPER + (255,))
-colored.putalpha(g2)
-tile.alpha_composite(colored, ((OUT - g2.width) // 2, (OUT - g2.height) // 2))
 
-final = tile.resize((1024, 1024), Image.LANCZOS)
-final.save(HERE / "logo.png")
-final.save(HERE / "icon.ico", sizes=[(256, 256), (128, 128), (64, 64), (48, 48), (32, 32), (24, 24), (16, 16)])
-(HERE / "_render.png").unlink(missing_ok=True)
-print("ok", glyph.size, thick)
+if __name__ == "__main__":
+    main()
