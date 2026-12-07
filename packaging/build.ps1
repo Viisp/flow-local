@@ -2,6 +2,11 @@
 # Utilisation, depuis n'importe où :  pwsh -File packaging\build.ps1
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+# caches de build (pip, PyInstaller, fichiers temporaires) sur le disque du dépôt (D chez Tom), pas sur C
+$cache = Join-Path (Split-Path $root -Qualifier) "\Cache"
+$env:PIP_CACHE_DIR = "$cache\pip"; $env:PYINSTALLER_CONFIG_DIR = "$cache\pyinstaller"
+$env:TEMP = $env:TMP = "$cache\temp"
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 
 Write-Host "1/2  PyInstaller..."
 & "$root\.venv\Scripts\pyinstaller.exe" "$root\packaging\flowlocal.spec" --noconfirm --distpath "$root\dist" --workpath "$root\build"

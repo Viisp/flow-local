@@ -11,7 +11,7 @@ AppId={{B7D1F0C4-5E2A-4C58-9A3E-F10A7C2D6E41}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Viisp
-DefaultDirName={autopf}\{#AppName}
+DefaultDirName={code:DefaultDir}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -52,6 +52,15 @@ Filename: "{app}\{#AppExe}"; Description: "Lancer Flow Local maintenant"; Flags:
 Filename: "{app}\{#AppExe}"; Parameters: "{param:relaunch|}"; Flags: nowait; Check: IsUpdate
 
 [Code]
+// installer sur D (D:\Apps\<app>) quand ce disque existe, pour ne pas remplir C
+function DefaultDir(Param: String): String;
+begin
+  if DirExists('D:\') then
+    Result := 'D:\Apps\{#AppName}'
+  else
+    Result := ExpandConstant('{autopf}\{#AppName}');
+end;
+
 // /update=1 : installation lancée par l'app elle-même (mise à jour automatique)
 function IsUpdate: Boolean;
 begin
