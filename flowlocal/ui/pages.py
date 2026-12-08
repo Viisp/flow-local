@@ -327,7 +327,7 @@ class AudioPage(QWidget):
         super().__init__(parent)
         self.engine, self.cfg = engine, cfg
         self.monitor = None
-        w, lay = page_shell("Audio", "Choisis le micro qui écoute et la sortie qui joue les bips.")
+        w, lay = page_shell("Audio", "Choisis le micro qui écoute et la sortie qui joue les bips. Les sons se règlent dans Réglages.")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(w)
@@ -352,16 +352,6 @@ class AudioPage(QWidget):
         test.clicked.connect(self.play_test)
         card.add_row(Row("Test de la sortie", "Joue le son de début puis le son de fin sur la sortie choisie", test))
 
-        self.beeps = Toggle(cfg["beeps"])
-        self.beeps.toggled.connect(self.on_beeps)
-        card.add_row(Row("Sons de début et de fin", "Un son confirme que l'écoute commence et se termine", self.beeps))
-
-        self.volume = PercentSlider(cfg["cue_volume"])
-        self.volume.changed.connect(lambda v: cfg.set("cue_volume", v))
-        self.volume.released.connect(lambda: audio.play_cue("start", cfg["output_device"], cfg["cue_volume"]))
-        self.volume_row = Row("Volume des sons", "Relâche le curseur pour entendre le résultat", self.volume)
-        card.add_row(self.volume_row)
-        self.volume_row.setEnabled(cfg["beeps"])
         lay.addWidget(card)
         lay.addStretch()
 
@@ -373,13 +363,6 @@ class AudioPage(QWidget):
         c = self.cfg
         self.mic_select.set_data(c["input_device"], silent=True)
         self.out_select.set_data(c["output_device"], silent=True)
-        self.beeps.set_checked(c["beeps"])
-        self.volume.set_value(c["cue_volume"])
-        self.volume_row.setEnabled(c["beeps"])
-
-    def on_beeps(self, on):
-        self.cfg.set("beeps", on)
-        self.volume_row.setEnabled(on)
 
     def play_test(self):
         vol = self.cfg["cue_volume"]
@@ -449,6 +432,38 @@ class ModelPage(QWidget):
         card.add_row(Row("Langue parlée", "Français + anglais : pour parler français avec des mots anglais, ou une phrase entière en anglais",
                          self.lang))
 
+        lay.addWidget(card)
+        lay.addStretch()
+
+    def sync(self):
+        c = self.cfg
+        self.lang.set_data(c["language"], silent=True)
+
+    def set_compute(self, compute):
+        self.hw.setText(f"{compute} · {self.engine.model_name}")
+
+    def on_model(self, name):
+        self.cfg.set("model", name)
+        self.hw.setText("Chargement…")
+        self.reload_model()
+
+
+class SettingsPage(QWidget):
+    """Réglages généraux de l'app : démarrage avec Windows et mises à jour."""
+
+    def __init__(self, cfg, parent=None):
+        super().__init__(parent)
+        self.cfg = cfg
+        w, lay = page_shell("Réglages", "Le texte inséré, les sons, le démarrage avec Windows et les mises à jour.")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(w)
+        outer.addWidget(scroll)
+
+        lay.addWidget(label("Texte", "h2"))
+        card = Card()
         self.fillers = Toggle(cfg["clean_fillers"])
         self.fillers.toggled.connect(lambda v: cfg.set("clean_fillers", v))
         card.add_row(Row("Retirer les hésitations", "Supprime les « euh » et les « hum » du texte inséré", self.fillers))
@@ -471,36 +486,22 @@ class ModelPage(QWidget):
                          "Sans limite de taille, sans tenir compte des majuscules.", self.corr, vertical=True))
 
         lay.addWidget(card)
-        lay.addStretch()
+        lay.addSpacing(8)
 
-    def sync(self):
-        c = self.cfg
-        self.lang.set_data(c["language"], silent=True)
-        self.voice.set_checked(c["voice_commands"])
-        self.fillers.set_checked(c["clean_fillers"])
+        lay.addWidget(label("Sons", "h2"))
+        card = Card()
+        self.beeps = Toggle(cfg["beeps"])
+        self.beeps.toggled.connect(self.on_beeps)
+        card.add_row(Row("Sons de début et de fin", "Un son confirme que l'écoute commence et se termine", self.beeps))
 
-    def set_compute(self, compute):
-        self.hw.setText(f"{compute} · {self.engine.model_name}")
-
-    def on_model(self, name):
-        self.cfg.set("model", name)
-        self.hw.setText("Chargement…")
-        self.reload_model()
-
-
-class SettingsPage(QWidget):
-    """Réglages généraux de l'app : démarrage avec Windows et mises à jour."""
-
-    def __init__(self, cfg, parent=None):
-        super().__init__(parent)
-        self.cfg = cfg
-        w, lay = page_shell("Réglages", "Le démarrage avec Windows et les mises à jour de Flow Local.")
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(w)
-        outer.addWidget(scroll)
+        self.volume = PercentSlider(cfg["cue_volume"])
+        self.volume.changed.connect(lambda v: cfg.set("cue_volume", v))
+        self.volume.released.connect(lambda: audio.play_cue("start", cfg["output_device"], cfg["cue_volume"]))
+        self.volume_row = Row("Volume des sons", "Relâche le curseur pour entendre le résultat", self.volume)
+        card.add_row(self.volume_row)
+        self.volume_row.setEnabled(cfg["beeps"])
+        lay.addWidget(card)
+        lay.addSpacing(8)
 
         lay.addWidget(label("Windows", "h2"))
         card = Card()
@@ -523,7 +524,17 @@ class SettingsPage(QWidget):
         lay.addStretch()
 
     def sync(self):
-        self.upd.set_checked(self.cfg["auto_update"])
+        c = self.cfg
+        self.voice.set_checked(c["voice_commands"])
+        self.fillers.set_checked(c["clean_fillers"])
+        self.beeps.set_checked(c["beeps"])
+        self.volume.set_value(c["cue_volume"])
+        self.volume_row.setEnabled(c["beeps"])
+        self.upd.set_checked(c["auto_update"])
+
+    def on_beeps(self, on):
+        self.cfg.set("beeps", on)
+        self.volume_row.setEnabled(on)
 
     def on_autostart(self, on):
         import sys
