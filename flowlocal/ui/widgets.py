@@ -47,6 +47,7 @@ class Row(QWidget):
 
     def __init__(self, title, desc="", control=None, vertical=False, compact=False):
         super().__init__()
+        self.title = title          # pour la recherche Ctrl + K
         self.setMinimumHeight(48 if compact else 50)
         outer = QVBoxLayout(self) if vertical else QHBoxLayout(self)
         outer.setContentsMargins(16, 6, 16, 6) if compact else outer.setContentsMargins(18, 8, 18, 8)
@@ -122,6 +123,8 @@ class Toggle(QAbstractButton):
 
 
 class Segmented(QFrame):
+    """Choix exclusif : un fond glisse sous l'option choisie."""
+
     changed = Signal(str)
 
     def __init__(self, options, value):
@@ -130,6 +133,13 @@ class Segmented(QFrame):
         lay = QHBoxLayout(self)
         lay.setContentsMargins(3, 3, 3, 3)
         lay.setSpacing(2)
+        self.thumb = QFrame(self)
+        self.thumb.setObjectName("segthumb")
+        self.thumb.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.thumb.hide()
+        self._anim = QPropertyAnimation(self.thumb, b"geometry", self)
+        self._anim.setDuration(180)
+        self._anim.setEasingCurve(QEasingCurve.OutCubic)
         self.group = QButtonGroup(self)
         self.group.setExclusive(True)
         self.buttons = {}
@@ -139,10 +149,38 @@ class Segmented(QFrame):
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.setChecked(key == value)
-            b.clicked.connect(lambda _=False, k=key: self.changed.emit(k))
+            b.clicked.connect(lambda _=False, k=key: self._pick(k))
             self.group.addButton(b)
             lay.addWidget(b)
             self.buttons[key] = b
+
+    def _pick(self, key):
+        self._move(True)
+        self.changed.emit(key)
+
+    def _move(self, animate):
+        b = self.group.checkedButton()
+        if b is None:
+            self.thumb.hide()
+            return
+        g = b.geometry()
+        self._anim.stop()
+        if animate and self.thumb.isVisible():
+            self._anim.setStartValue(self.thumb.geometry())
+            self._anim.setEndValue(g)
+            self._anim.start()
+        else:
+            self.thumb.setGeometry(g)
+        self.thumb.show()
+        self.thumb.lower()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._move(False)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self._move(False)
 
     def set_value(self, key):
         """Sélectionne une option ; si la valeur est personnalisée, aucune option n'est cochée."""
@@ -150,6 +188,7 @@ class Segmented(QFrame):
         for k, b in self.buttons.items():
             b.setChecked(k == key)
         self.group.setExclusive(True)
+        self._move(True)
 
 
 class Select(QComboBox):
@@ -536,6 +575,9 @@ def make_tabs(lay, cfg, page_key):
         cfg.set("tabs", st)
 
     tabs.changed.connect(show)
+    for n, b in boxes.items():          # Ctrl + K : ouvrir l'onglet qui contient le réglage cherché
+        b.tab_name = n
+        b.reveal_tab = lambda n=n: (tabs.set_value(n), show(n))
     holder = QWidget()
     hl = QHBoxLayout(holder)
     hl.setContentsMargins(0, 0, 0, 4)

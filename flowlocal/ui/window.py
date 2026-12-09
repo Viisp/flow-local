@@ -7,6 +7,7 @@ from .. import system
 from ..config import ASSETS
 from . import icons
 from .pages import AudioPage, HistoryPage, HomePage, ModelPage, SettingsPage, ShortcutsPage
+from .palette import install as install_palette
 from .theme import C
 from .widgets import label
 
@@ -83,6 +84,7 @@ class MainWindow(QMainWindow):
 
         lay.addWidget(side)
         lay.addWidget(self.stack, 1)
+        install_palette(self)
 
     def sync_settings(self):
         """Réaffiche les réglages après un changement fait dans le panneau de réglages rapides."""

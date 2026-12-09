@@ -10,6 +10,7 @@ from .. import audio, system
 from ..hotkey import combo_state, key_labels
 from ..version import VERSION
 from . import icons
+from .notice import notify
 from .theme import C
 from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlider, Row, SecondsSlider, Segmented,
                       Select, StatusDot, Toggle, button, label)
@@ -204,7 +205,7 @@ class HomePage(QWidget):
     def copy_last(self):
         if self.history.items:
             pyperclip.copy(self.history.items[0]["text"])
-            self.set_status("ready", "Copié dans le presse-papiers")
+            notify("Copié", "Le texte est dans le presse-papiers", 1800)
 
 class ShortcutsPage(QWidget):
     PRESETS = [("ctrl+alt", "Ctrl + Alt"), ("ctrl+windows", "Ctrl + Win"), ("right ctrl", "Ctrl droite"),
@@ -625,4 +626,5 @@ class HistoryRow(QWidget):
 
     def mousePressEvent(self, e):
         pyperclip.copy(self.text)
+        notify("Copié", "Le texte est dans le presse-papiers", 1800)
         super().mousePressEvent(e)

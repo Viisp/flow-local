@@ -63,7 +63,8 @@ QFrame#seg {{ background: {C.bg}; border: 1px solid {C.line}; border-radius: 5px
 QPushButton#segbtn {{ background: transparent; color: {C.t2}; border: 1px solid transparent;
     border-radius: 4px; min-height: 28px; padding: 0 14px; }}
 QPushButton#segbtn:hover {{ color: {C.t1}; }}
-QPushButton#segbtn:checked {{ background: {C.raised}; color: {C.t1}; border: 1px solid {C.line2}; }}
+QPushButton#segbtn:checked {{ color: {C.t1}; }}
+QFrame#segthumb {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 4px; }}
 
 QComboBox {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 4px;
     padding: 0 32px 0 12px; min-height: 36px; min-width: 260px; }}
