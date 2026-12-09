@@ -34,11 +34,11 @@ QLabel#stat {{ font-family: {MONO}; font-size: 24px; font-weight: 500; }}
 QLabel#quote {{ font-size: 15px; line-height: 150%; }}
 
 QWidget#sidebar {{ background: {C.side}; border-right: 1px solid {C.line}; }}
-QFrame#card {{ background: {C.surface}; border: 1px solid {C.line}; border-radius: 12px; }}
+QFrame#card {{ background: {C.surface}; border: 1px solid {C.line}; border-radius: 6px; }}
 QFrame#divider {{ background: {C.line}; border: 0; }}
-QFrame#popup {{ background: {C.surface}; border: 1px solid {C.line2}; border-radius: 14px; }}
+QFrame#popup {{ background: {C.surface}; border: 1px solid {C.line2}; border-radius: 6px; }}
 
-QPushButton {{ border: 1px solid transparent; border-radius: 8px; padding: 0 14px; min-height: 36px; }}
+QPushButton {{ border: 1px solid transparent; border-radius: 4px; padding: 0 14px; min-height: 36px; }}
 QPushButton#primary {{ background: {C.t1}; color: {C.on_accent}; font-weight: 500; }}
 QPushButton#primary:hover {{ background: #ffffff; }}
 QPushButton#primary:pressed {{ background: {C.t2}; }}
@@ -55,29 +55,29 @@ QPushButton:focus {{ border: 1px solid {C.t2}; }}
 QPushButton:disabled {{ color: {C.t3}; }}
 
 QPushButton#nav {{ background: transparent; color: {C.t2}; text-align: left; padding: 0 12px;
-    min-height: 36px; border-radius: 8px; border: 1px solid transparent; }}
+    min-height: 36px; border-radius: 4px; border: 1px solid transparent; }}
 QPushButton#nav:hover {{ background: {C.surface}; color: {C.t1}; }}
 QPushButton#nav:checked {{ background: {C.raised}; color: {C.t1}; border: 1px solid {C.line2}; }}
 
-QFrame#seg {{ background: {C.bg}; border: 1px solid {C.line}; border-radius: 10px; }}
+QFrame#seg {{ background: {C.bg}; border: 1px solid {C.line}; border-radius: 5px; }}
 QPushButton#segbtn {{ background: transparent; color: {C.t2}; border: 1px solid transparent;
-    border-radius: 7px; min-height: 28px; padding: 0 14px; }}
+    border-radius: 4px; min-height: 28px; padding: 0 14px; }}
 QPushButton#segbtn:hover {{ color: {C.t1}; }}
 QPushButton#segbtn:checked {{ background: {C.raised}; color: {C.t1}; border: 1px solid {C.line2}; }}
 
-QComboBox {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 8px;
+QComboBox {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 4px;
     padding: 0 32px 0 12px; min-height: 36px; min-width: 260px; }}
 QComboBox:hover {{ background: {C.hover}; }}
 QComboBox:focus {{ border: 1px solid {C.t2}; }}
 QComboBox::drop-down {{ border: 0; width: 0; }}
-QComboBox QAbstractItemView {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 8px;
+QComboBox QAbstractItemView {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 4px;
     padding: 4px; selection-background-color: {C.hover}; selection-color: {C.t1}; outline: 0; }}
-QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-radius: 6px; }}
+QComboBox QAbstractItemView::item {{ min-height: 32px; padding: 0 8px; border-radius: 3px; }}
 
-QLineEdit {{ background: {C.bg}; border: 1px solid {C.line2}; border-radius: 8px; padding: 0 12px;
+QLineEdit {{ background: {C.bg}; border: 1px solid {C.line2}; border-radius: 4px; padding: 0 12px;
     min-height: 36px; selection-background-color: {C.hover}; }}
 QLineEdit:focus {{ border: 1px solid {C.t2}; }}
-QPlainTextEdit {{ background: {C.bg}; border: 1px solid {C.line2}; border-radius: 8px; padding: 8px 10px;
+QPlainTextEdit {{ background: {C.bg}; border: 1px solid {C.line2}; border-radius: 4px; padding: 8px 10px;
     selection-background-color: {C.hover}; }}
 QPlainTextEdit:focus {{ border: 1px solid {C.t2}; }}
 
@@ -98,8 +98,8 @@ QScrollBar::handle:vertical {{ background: {C.line2}; border-radius: 3px; min-he
 QScrollBar::handle:vertical:hover {{ background: {C.t3}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; background: none; }}
 
-QMenu {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 8px; padding: 4px; }}
-QMenu::item {{ padding: 8px 16px; border-radius: 6px; }}
+QMenu {{ background: {C.raised}; border: 1px solid {C.line2}; border-radius: 4px; padding: 4px; }}
+QMenu::item {{ padding: 8px 16px; border-radius: 3px; }}
 QMenu::item:selected {{ background: {C.hover}; }}
 QMenu::separator {{ height: 1px; background: {C.line}; margin: 4px 8px; }}
 """

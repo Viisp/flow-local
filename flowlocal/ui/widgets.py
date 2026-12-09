@@ -209,10 +209,10 @@ class KeyCaps(QWidget):
             body = QRectF(x, 0.5, w, self.cap_h)
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#0a0a0a"))
-            p.drawRoundedRect(body.translated(0, 3), 8, 8)
+            p.drawRoundedRect(body.translated(0, 3), 4, 4)
             p.setBrush(QColor(C.raised))
             p.setPen(QPen(QColor(C.line2), 1))
-            p.drawRoundedRect(body, 8, 8)
+            p.drawRoundedRect(body, 4, 4)
             p.setPen(QColor(C.t1))
             p.drawText(body, Qt.AlignCenter, k)
             x += w + 8
