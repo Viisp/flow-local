@@ -526,7 +526,7 @@ class SettingsPage(QWidget):
                           label(VERSION, "mono")))
         lay.addWidget(card2)
         lay.addStretch()
-        make_tabs(lay, cfg, "settings")
+        make_tabs(lay, cfg, "settings", side=True)
 
     def sync(self):
         c = self.cfg
