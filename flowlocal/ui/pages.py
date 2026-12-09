@@ -13,7 +13,7 @@ from . import icons
 from .theme import C
 from .widgets import (Card, CorrectionsEditor, KeyCaps, LevelMeter, PercentSlider, Row, SecondsSlider, Segmented,
                       Select, StatusDot, Toggle, button, label)
-from .widgets import make_folds
+from .widgets import make_folds, make_tabs
 
 DEFAULT_LABEL = "Défaut Windows"
 LANGUAGES = [("Français + anglais", "fr+en"), ("Français", "fr"), ("English", "en"), ("Español", "es"),
@@ -522,7 +522,7 @@ class SettingsPage(QWidget):
                           label(VERSION, "mono")))
         lay.addWidget(card2)
         lay.addStretch()
-        make_folds(lay, cfg, ("Texte",))
+        make_tabs(lay, cfg, "settings")
 
     def sync(self):
         c = self.cfg

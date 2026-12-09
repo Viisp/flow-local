@@ -10,7 +10,8 @@ DATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "FlowLocal"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULTS = {
-    "folds": {},                # sections des réglages ouvertes / fermées
+    "folds": {},
+    "tabs": {},                 # onglet ouvert de chaque page de réglages                # sections des réglages ouvertes / fermées
     "hotkey": "ctrl+alt",
     "mode": "toggle",            # toggle = un appui ouvre l'écoute, hold = maintenir
     "auto_stop": True,           # en mode toggle : se referme tout seul après un silence
