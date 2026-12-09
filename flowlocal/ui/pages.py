@@ -236,9 +236,11 @@ class ShortcutsPage(QWidget):
         card.add_row(Row("Suggestions", "Des combinaisons qui entrent rarement en conflit avec les autres applications",
                          self.presets))
 
-        self.mode = Segmented([("toggle", "Un appui"), ("hold", "Maintenir")], cfg["mode"])
+        self.mode = Segmented([("toggle", "Un appui"), ("hold", "Maintenir")], cfg["mode"],
+                              {"toggle": "Un appui ouvre la pastille, tu parles, un second appui termine",
+                               "hold": "Tu parles tant que tu tiens les touches"})
         self.mode.changed.connect(self.on_mode)
-        card.add_row(Row("Mode", "Un appui : la pastille s'ouvre, tu parles, un second appui termine. Maintenir : tu parles tant que tu tiens les touches.",
+        card.add_row(Row("Mode", "Comment le raccourci lance la dictée",
                          self.mode))
 
         self.auto = Toggle(cfg["auto_stop"])
@@ -420,9 +422,10 @@ class ModelPage(QWidget):
         outer.addWidget(scroll)
 
         card = Card()
-        self.seg = Segmented(self.MODELS, cfg["model"])
+        self.seg = Segmented(self.MODELS, cfg["model"], {"small": "Va vite", "large-v3-turbo": "Recommandé",
+                                                          "large-v3": "Le plus fidèle, un peu plus lent"})
         self.seg.changed.connect(self.on_model)
-        card.add_row(Row("Précision", "Léger va vite. Précis est recommandé. Maximum est le plus fidèle, un peu plus lent.", self.seg))
+        card.add_row(Row("Précision", "Le modèle qui écrit ce que tu dis", self.seg))
 
         self.hw = label("Chargement…", "mono")
         card.add_row(Row("Calcul", "Le matériel qui exécute le modèle", self.hw))

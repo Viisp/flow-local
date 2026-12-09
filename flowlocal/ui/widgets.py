@@ -127,9 +127,10 @@ class Segmented(QFrame):
 
     changed = Signal(str)
 
-    def __init__(self, options, value):
+    def __init__(self, options, value, tips=None):
         super().__init__()
         self.setObjectName("seg")
+        tips = tips or {}                  # explication propre à chaque choix, au survol
         lay = QHBoxLayout(self)
         lay.setContentsMargins(3, 3, 3, 3)
         lay.setSpacing(2)
@@ -149,6 +150,8 @@ class Segmented(QFrame):
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
             b.setChecked(key == value)
+            if tips.get(key):
+                b.setToolTip(tips[key])
             b.clicked.connect(lambda _=False, k=key: self._pick(k))
             self.group.addButton(b)
             lay.addWidget(b)
