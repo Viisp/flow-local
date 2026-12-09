@@ -263,7 +263,6 @@ class ShortcutsPage(QWidget):
         self.probe_text = label("En attente", "muted")
         pl.addWidget(self.probe_dot)
         pl.addWidget(self.probe_text)
-        card.add_row(Row("Tester le raccourci", "Appuie sur ta combinaison : elle doit être détectée ici", probe))
         lay.addWidget(card)
         lay.addStretch()
 
