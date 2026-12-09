@@ -330,7 +330,7 @@ class AudioPage(QWidget):
         super().__init__(parent)
         self.engine, self.cfg = engine, cfg
         self.monitor = None
-        w, lay = page_shell("Audio", "Choisis le micro qui écoute et la sortie qui joue les bips. Les sons se règlent dans Réglages.")
+        w, lay = page_shell("Audio", "Choisis le micro qui écoute et la sortie qui joue les bips. Les sons se règlent dans Général.")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(w)
@@ -458,7 +458,7 @@ class SettingsPage(QWidget):
     def __init__(self, cfg, parent=None):
         super().__init__(parent)
         self.cfg = cfg
-        w, lay = page_shell("Réglages", "Le texte inséré, les sons, le démarrage avec Windows et les mises à jour.")
+        w, lay = page_shell("Général", "Le texte inséré, les sons, le démarrage avec Windows et les mises à jour.")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea()
@@ -526,7 +526,6 @@ class SettingsPage(QWidget):
                           label(VERSION, "mono")))
         lay.addWidget(card2)
         lay.addStretch()
-        make_tabs(lay, cfg, "settings", side=True)
 
     def sync(self):
         c = self.cfg
