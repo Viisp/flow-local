@@ -32,7 +32,7 @@ class MainWindow(QMainWindow):
 
         side = QWidget()
         side.setObjectName("sidebar")
-        side.setFixedWidth(232)
+        side.setFixedWidth(184)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(16, 20, 16, 16)
         sl.setSpacing(2)
