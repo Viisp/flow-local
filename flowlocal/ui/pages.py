@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QFrame, QHBoxLayout, QPlainTextEdit, QProgressBar
                                QWidget)
 
 from .. import audio, system
-from ..hotkey import combo_state, key_labels
+from ..hotkey import key_labels
 from ..version import VERSION
 from . import icons
 from .notice import notify
@@ -257,22 +257,10 @@ class ShortcutsPage(QWidget):
         card.add_row(self.silence_row)
         self.silence_row.setEnabled(cfg["mode"] == "toggle")
 
-        probe = QWidget()
-        pl = QHBoxLayout(probe)
-        pl.setContentsMargins(0, 0, 0, 0)
-        pl.setSpacing(8)
-        self.probe_dot = StatusDot()
-        self.probe_dot.set_state("loading")
-        self.probe_text = label("En attente", "muted")
-        pl.addWidget(self.probe_dot)
-        pl.addWidget(self.probe_text)
         lay.addWidget(card)
         lay.addStretch()
 
         capture.captured.connect(self.on_captured)
-        self.timer = QTimer(self)
-        self.timer.setInterval(40)
-        self.timer.timeout.connect(self.probe)
 
     def sync(self):
         """Relit la config (modifiée depuis les réglages rapides) sans déclencher de signaux."""
@@ -284,23 +272,6 @@ class ShortcutsPage(QWidget):
         self.silence.set_value(c["silence_seconds"])
         self.auto_row.setEnabled(c["mode"] == "toggle")
         self.silence_row.setEnabled(c["mode"] == "toggle")
-
-    def probe(self):
-        try:
-            down, foreign = combo_state(self.cfg["hotkey"])
-            down = down and not foreign
-        except Exception:
-            down = False
-        self.probe_dot.set_state("recording" if down else "loading")
-        self.probe_text.setText("Détecté" if down else "En attente")
-
-    def showEvent(self, e):
-        super().showEvent(e)
-        self.timer.start()
-
-    def hideEvent(self, e):
-        super().hideEvent(e)
-        self.timer.stop()
 
     def on_mode(self, mode):
         self.cfg.set("mode", mode)
